@@ -1,0 +1,9 @@
+[package]
+name = "rustdoom"
+version = "0.1.0"
+edition = "2021"
+description = "A Rust rewrite of the linuxdoom-1.10 source, checked against it tic for tic"
+license = "GPL-2.0-or-later"
+publish = false
+
+[dependencies]
