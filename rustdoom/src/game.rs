@@ -568,6 +568,9 @@ pub struct Game {
     pub intermission: Intermission,
     /// The end of an episode.
     pub finale: Finale,
+    /// Set when the game wants the menu up (`M_StartControlPanel`):
+    /// whoever hands the events on takes it.
+    pub startmenu: bool,
     /// A saved game to load.
     savebuffer: Vec<u8>,
     /// A game that was saved, with its slot: the file to write.
@@ -632,6 +635,7 @@ impl Game {
             savedescription: String::new(),
             intermission: Intermission::new(),
             finale: Finale::new(),
+            startmenu: false,
             savebuffer: Vec::new(),
             saved: None,
             input: Input::default(),
@@ -771,7 +775,8 @@ impl Game {
                 Event::KeyUp(_) => false,
             };
             if wanted {
-                self.unported("the menu (M_StartControlPanel)");
+                // M_StartControlPanel
+                self.startmenu = true;
             }
             return wanted;
         }
@@ -1234,6 +1239,11 @@ impl Game {
         world.players[self.consoleplayer].message = Some(GGSAVED);
 
         // (The border is drawn again.)
+    }
+
+    /// `G_ScreenShot`
+    pub fn screen_shot(&mut self) {
+        self.action = GameAction::Screenshot;
     }
 
     /// `G_SaveGame`: called by the menu task. Description is a 24 byte
