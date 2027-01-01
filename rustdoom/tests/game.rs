@@ -34,7 +34,7 @@ const HASH: u32 = 0xcafde7ed;
 
 #[test]
 fn a_demo_plays_through_level_changes_as_in_the_c_game() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
         wad: &wad,
@@ -149,7 +149,7 @@ fn a_recorded_demo_plays_back_the_same() {
     use rustdoom::game::{Event, KEY_LEFTARROW, KEY_RCTRL, KEY_UPARROW};
     use rustdoom::play::Skill;
 
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
         wad: &wad,
@@ -217,7 +217,7 @@ fn a_saved_game_loads_as_in_the_c_game() {
     const LINES: usize = 2135;
     const HASH: u32 = 0x52574753;
 
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
         wad: &wad,
@@ -299,7 +299,7 @@ fn a_saved_game_loads_as_in_the_c_game() {
 fn the_intermission_counts_up_as_in_the_c_game() {
     use rustdoom::intermission::Intermission;
 
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
         wad: &wad,
@@ -391,7 +391,7 @@ fn the_intermission_counts_up_as_in_the_c_game() {
 fn the_finale_is_drawn_as_in_the_c_game() {
     use rustdoom::render::Renderer;
 
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
     let renderer = Renderer::new(&wad, &data).unwrap();
     let pictures = Pictures {

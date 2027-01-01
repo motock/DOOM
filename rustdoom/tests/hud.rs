@@ -274,7 +274,7 @@ const KEYS: [(i32, bool, usize, bool); 235] = [
 
 #[test]
 fn the_heads_up_display_is_drawn_as_in_the_c_game() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
         wad: &wad,

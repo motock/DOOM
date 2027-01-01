@@ -5,7 +5,21 @@ use std::path::PathBuf;
 
 use rustdoom::wad::Wad;
 
-pub fn shareware_wad() -> Option<Wad> {
+/// The shareware WAD, version 1.9.
+///
+/// # Panics
+///
+/// If it is not there: a check that was not made has not passed.
+pub fn shareware_wad() -> Wad {
+    let mut wad = Wad::new();
+    wad.add_file(shareware_path())
+        .expect("doom1.wad should load");
+    wad
+}
+
+/// Where the shareware WAD is: in the directory named by `DOOMWADDIR`,
+/// in this package, one directory up, or next to the C game.
+pub fn shareware_path() -> PathBuf {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Ok(dir) = std::env::var("DOOMWADDIR") {
         dirs.push(dir.into());
@@ -15,20 +29,16 @@ pub fn shareware_wad() -> Option<Wad> {
     dirs.push(here.join(".."));
     dirs.push(here.join("../linuxdoom-1.10"));
 
-    for dir in dirs {
-        let path = dir.join("doom1.wad");
-        match std::fs::metadata(&path) {
-            Ok(meta) if meta.len() == 4196020 => {
-                let mut wad = Wad::new();
-                wad.add_file(&path).expect("doom1.wad should load");
-                return Some(wad);
-            }
-            _ => continue,
-        }
-    }
+    find_shareware(&dirs)
+}
 
-    eprintln!("doom1.wad v1.9 not found: set DOOMWADDIR to run this test");
-    None
+pub fn find_shareware(dirs: &[PathBuf]) -> PathBuf {
+    dirs.iter()
+        .map(|dir| dir.join("doom1.wad"))
+        .find(|path| std::fs::metadata(path).is_ok_and(|meta| meta.len() == 4196020))
+        .unwrap_or_else(|| {
+            panic!("doom1.wad v1.9 (4196020 bytes) not found in {dirs:?}: set DOOMWADDIR")
+        })
 }
 
 /// 32 bit FNV-1a over 32 bit values, low byte first.

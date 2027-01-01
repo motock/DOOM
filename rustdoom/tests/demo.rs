@@ -72,7 +72,7 @@ fn agree(ours: &[String], theirs: &[&str], fields: std::ops::Range<usize>) -> us
 
 #[test]
 fn demos_play_as_in_the_c_game() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
         wad: &wad,
