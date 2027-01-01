@@ -37,6 +37,8 @@ Done, each checked against the C code:
 | `automap` | `am_map.c` | DEMO1 with 47 key presses on the map (zooming both ways, moving, marks, grid, its cheat code, the whole-level map): its place and scale before each of 4,991 tics and the 1,117 pictures drawn are the C game's; it goes away by itself when the player dies |
 | `hud` | `hu_stuff.c`, `hu_lib.c` | DEMO1 with its pickup messages, the map up and down, cheat codes and typed lines of chat: the state of the display before each of 5,007 tics and the 1,981 screens drawn and rubbed out are the C game's |
 | `video` | `v_video.c` (drawing a picture) | through the two above |
+| `doom` | `d_main.c` (events, a tic of everything, drawing a frame, the title sequence), `r_draw.c` (the border round a small view), `p_spec.c` (animated wall and floor pictures) | DEMO1 with 35 keys and a pause (the view made smaller and larger, the menu, the help screen, the map, the brightness, messages off and on, cheat codes): of the 3,606 whole frames compared, with their colours, all are the C game's but three, which differ in one or two pixels (see below) |
+| `rustdoom-sdl` (a program) | `i_video.c`, the loop of `d_main.c` | by running it; it is not compared with the C game |
 | `render` | `r_main.c`, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_draw.c`, `r_sky.c` | 240 views of three maps are pixel for pixel what the C game draws |
 
 The renderer draws walls, floors, ceilings, the sky, see-through
@@ -90,10 +92,16 @@ original chooses its key tables with `if (french)`, which tests a
 constant that is never zero. With that, A and Q change places, as do
 W and Z, and shift does not give the signs over the digits.
 
-Still to come, in order: sound and the SDL2 layer (with the main
-loop, the title and demo sequence, the screen wipe and the settings
-file). Low detail mode and the animated wall and floor pictures
-are also missing from the renderer.
+In three of the frames compared, a pixel or two differ from the C
+game's. The top pixel of a column of a thing's picture is sometimes
+read from one byte before the column's data, which the drawing code
+takes as the 128th byte after it. Where that lies past the end of the
+picture, the C game draws whatever is behind it in memory, and this
+one draws colour 0.
+
+Still to come: the melting of one screen into the next, sound and
+music, the settings file, and screen shots. Low detail mode is also
+missing from the renderer, and the keys can not be changed yet.
 
 ## Building and testing
 
@@ -106,12 +114,32 @@ then here and one directory up, and pass with a note when it is absent:
 
     DOOMWADDIR=/path/to/wads cargo test
 
+## Playing
+
+The game runs in a window through SDL2, which must be installed with
+its `sdl2-config` (on a Mac, `brew install sdl2`). The crate calls it
+directly and still needs no other crates:
+
+    cargo run --release --features sdl2 --bin rustdoom-sdl -- -iwad doom1.wad
+
+Without `-iwad` the WAD file is looked for in the directory named by
+`DOOMWADDIR`, then in the current one. The other options are those of
+the C program's window: `-1` to `-4` for the size of the window (3 to
+begin with), `-fullscreen`, `-skill 1-5`, `-warp episode map` and
+`-playdemo lump`. The keys are the original ones: the arrows, Ctrl to
+fire, Space to use, Shift to run, Alt to step sideways, Tab for the
+map and Escape for the menu. There is no sound yet, and the settings
+are not kept from one run to the next. Saved games go into the
+current directory.
+
+## The tool
+
 There is a small tool for looking into WAD files:
 
-    cargo run -- lumps doom1.wad
-    cargo run -- map doom1.wad E1M1
-    cargo run -- shot doom1.wad E1M1 e1m1.ppm
-    cargo run -- trace doom1.wad DEMO1
+    cargo run --bin rustdoom -- lumps doom1.wad
+    cargo run --bin rustdoom -- map doom1.wad E1M1
+    cargo run --bin rustdoom -- shot doom1.wad E1M1 e1m1.ppm
+    cargo run --bin rustdoom -- trace doom1.wad DEMO1
 
 `shot` draws the player's view, with things and weapon, into a picture
 file: at the start of a map, or at the end of a demo when given a demo

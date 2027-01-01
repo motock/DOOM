@@ -1,0 +1,567 @@
+//! The game in a window, through SDL2: the part `i_video.c` and the
+//! main loop of `d_main.c` play in the C program.
+//!
+//!     rustdoom-sdl [-iwad file.wad] [-1|-2|-3|-4] [-fullscreen]
+//!                  [-skill 1-5] [-warp episode map]
+//!                  [-playdemo lump] [-frames count]
+//!
+//! Without `-iwad` the WAD file is looked for in the directory named
+//! by DOOMWADDIR, or else in the current one. The digit options set
+//! how many times the window is larger than the picture (3 to begin
+//! with). `-frames` ends the program after that many frames, for
+//! trying it out.
+//!
+//! SDL2 is called directly, with the few declarations below, so that
+//! the crate needs no others. Build with `--features sdl2`.
+
+use std::ffi::{c_char, c_int, c_void, CStr};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::ptr::{null, null_mut};
+
+use rustdoom::automap::KEY_TAB;
+use rustdoom::doom::Doom;
+use rustdoom::game::{
+    Event, KEY_DOWNARROW, KEY_F12, KEY_LEFTARROW, KEY_PAUSE, KEY_RALT, KEY_RCTRL, KEY_RIGHTARROW,
+    KEY_RSHIFT, KEY_UPARROW,
+};
+use rustdoom::menu::{
+    KEY_BACKSPACE, KEY_ENTER, KEY_EQUALS, KEY_ESCAPE, KEY_F1, KEY_F11, KEY_MINUS,
+};
+use rustdoom::play::{GameMode, Skill};
+use rustdoom::render::{SCREENHEIGHT, SCREENWIDTH};
+use rustdoom::wad::Wad;
+
+// The declarations of SDL2 that are used, from its headers.
+
+const SDL_INIT_VIDEO: u32 = 0x20;
+const SDL_WINDOWPOS_CENTERED: c_int = 0x2fff_0000;
+const SDL_WINDOW_RESIZABLE: u32 = 0x20;
+const SDL_WINDOW_ALLOW_HIGHDPI: u32 = 0x2000;
+const SDL_WINDOW_FULLSCREEN_DESKTOP: u32 = 0x1001;
+const SDL_PIXELFORMAT_ARGB8888: u32 = 0x1636_2004;
+const SDL_TEXTUREACCESS_STREAMING: c_int = 1;
+const SDL_TEXTUREACCESS_TARGET: c_int = 2;
+
+const SDL_QUIT: u32 = 0x100;
+const SDL_KEYDOWN: u32 = 0x300;
+const SDL_KEYUP: u32 = 0x301;
+const SDL_MOUSEMOTION: u32 = 0x400;
+const SDL_MOUSEBUTTONDOWN: u32 = 0x401;
+const SDL_MOUSEBUTTONUP: u32 = 0x402;
+
+const SDLK_BACKSPACE: i32 = 0x8;
+const SDLK_DELETE: i32 = 0x7f;
+const SDLK_F1: i32 = 0x4000_003a;
+const SDLK_F10: i32 = 0x4000_0043;
+const SDLK_F11: i32 = 0x4000_0044;
+const SDLK_F12: i32 = 0x4000_0045;
+const SDLK_PAUSE: i32 = 0x4000_0048;
+const SDLK_RIGHT: i32 = 0x4000_004f;
+const SDLK_LEFT: i32 = 0x4000_0050;
+const SDLK_DOWN: i32 = 0x4000_0051;
+const SDLK_UP: i32 = 0x4000_0052;
+const SDLK_KP_MINUS: i32 = 0x4000_0056;
+const SDLK_KP_PLUS: i32 = 0x4000_0057;
+const SDLK_KP_ENTER: i32 = 0x4000_0058;
+const SDLK_KP_EQUALS: i32 = 0x4000_0067;
+const SDLK_LCTRL: i32 = 0x4000_00e0;
+const SDLK_LSHIFT: i32 = 0x4000_00e1;
+const SDLK_LALT: i32 = 0x4000_00e2;
+const SDLK_RCTRL: i32 = 0x4000_00e4;
+const SDLK_RSHIFT: i32 = 0x4000_00e5;
+const SDLK_RALT: i32 = 0x4000_00e6;
+
+const SDL_BUTTON_LEFT: u8 = 1;
+const SDL_BUTTON_MIDDLE: u8 = 2;
+const SDL_BUTTON_RIGHT: u8 = 3;
+
+/// `SDL_Event`: 56 bytes, of which a few are read.
+#[repr(C, align(8))]
+struct SdlEvent([u8; 56]);
+
+impl SdlEvent {
+    fn kind(&self) -> u32 {
+        u32::from_ne_bytes(self.0[0..4].try_into().unwrap())
+    }
+
+    fn int(&self, at: usize) -> i32 {
+        i32::from_ne_bytes(self.0[at..at + 4].try_into().unwrap())
+    }
+
+    /// `key.repeat`
+    fn key_repeat(&self) -> bool {
+        self.0[13] != 0
+    }
+
+    /// `key.keysym.sym`
+    fn key_sym(&self) -> i32 {
+        self.int(20)
+    }
+
+    /// `button.button`
+    fn button(&self) -> u8 {
+        self.0[16]
+    }
+
+    /// `motion.xrel` and `motion.yrel`
+    fn motion(&self) -> (i32, i32) {
+        (self.int(28), self.int(32))
+    }
+}
+
+#[link(name = "SDL2")]
+extern "C" {
+    fn SDL_Init(flags: u32) -> c_int;
+    fn SDL_Quit();
+    fn SDL_GetError() -> *const c_char;
+    fn SDL_CreateWindow(
+        title: *const c_char,
+        x: c_int,
+        y: c_int,
+        w: c_int,
+        h: c_int,
+        flags: u32,
+    ) -> *mut c_void;
+    fn SDL_CreateRenderer(window: *mut c_void, index: c_int, flags: u32) -> *mut c_void;
+    fn SDL_RenderSetLogicalSize(renderer: *mut c_void, w: c_int, h: c_int) -> c_int;
+    fn SDL_SetHint(name: *const c_char, value: *const c_char) -> c_int;
+    fn SDL_CreateTexture(
+        renderer: *mut c_void,
+        format: u32,
+        access: c_int,
+        w: c_int,
+        h: c_int,
+    ) -> *mut c_void;
+    fn SDL_UpdateTexture(
+        texture: *mut c_void,
+        rect: *const c_void,
+        pixels: *const c_void,
+        pitch: c_int,
+    ) -> c_int;
+    fn SDL_SetRenderDrawColor(renderer: *mut c_void, r: u8, g: u8, b: u8, a: u8) -> c_int;
+    fn SDL_RenderClear(renderer: *mut c_void) -> c_int;
+    fn SDL_SetRenderTarget(renderer: *mut c_void, texture: *mut c_void) -> c_int;
+    fn SDL_RenderCopy(
+        renderer: *mut c_void,
+        texture: *mut c_void,
+        src: *const c_void,
+        dst: *const c_void,
+    ) -> c_int;
+    fn SDL_RenderPresent(renderer: *mut c_void);
+    fn SDL_PollEvent(event: *mut SdlEvent) -> c_int;
+    fn SDL_GetTicks() -> u32;
+    fn SDL_Delay(ms: u32);
+    fn SDL_SetRelativeMouseMode(enabled: c_int) -> c_int;
+    fn SDL_DestroyTexture(texture: *mut c_void);
+    fn SDL_DestroyRenderer(renderer: *mut c_void);
+    fn SDL_DestroyWindow(window: *mut c_void);
+}
+
+fn sdl_error(what: &str) -> String {
+    // SAFETY: SDL_GetError returns a string that ends with a zero and
+    // stays until the next call into SDL.
+    let text = unsafe { CStr::from_ptr(SDL_GetError()) };
+    format!("{what}: {}", text.to_string_lossy())
+}
+
+// The picture keeps DOOM's 320x200, but is shown at 4:3 as it was on
+// the monitors of its day.
+const ASPECT_WIDTH: c_int = 320;
+const ASPECT_HEIGHT: c_int = 240;
+
+/// `xlatekey`: translates the key of an SDL event into a DOOM key.
+fn xlatekey(sym: i32) -> usize {
+    match sym {
+        SDLK_LEFT => KEY_LEFTARROW,
+        SDLK_RIGHT => KEY_RIGHTARROW,
+        SDLK_DOWN => KEY_DOWNARROW,
+        SDLK_UP => KEY_UPARROW,
+        0x1b => KEY_ESCAPE,
+        0x0d | SDLK_KP_ENTER => KEY_ENTER,
+        0x09 => KEY_TAB,
+        SDLK_F1..=SDLK_F10 => KEY_F1 + (sym - SDLK_F1) as usize,
+        SDLK_F11 => KEY_F11,
+        SDLK_F12 => KEY_F12,
+
+        SDLK_BACKSPACE | SDLK_DELETE => KEY_BACKSPACE,
+
+        SDLK_PAUSE => KEY_PAUSE,
+
+        SDLK_KP_EQUALS | SDLK_KP_PLUS => KEY_EQUALS,
+        SDLK_KP_MINUS => KEY_MINUS,
+
+        SDLK_LSHIFT | SDLK_RSHIFT => KEY_RSHIFT,
+        SDLK_LCTRL | SDLK_RCTRL => KEY_RCTRL,
+        SDLK_LALT | SDLK_RALT => KEY_RALT,
+
+        // The printable keys are the ASCII characters, in lower case.
+        0x20..=0x7e => (sym as u8).to_ascii_lowercase() as usize,
+        _ => 0,
+    }
+}
+
+/// `I_MouseButtonBit`
+fn mouse_button_bit(button: u8) -> i32 {
+    match button {
+        SDL_BUTTON_LEFT => 1,
+        SDL_BUTTON_RIGHT => 2,
+        SDL_BUTTON_MIDDLE => 4,
+        _ => 0,
+    }
+}
+
+/// The window and what is drawn into it.
+struct Video {
+    window: *mut c_void,
+    renderer: *mut c_void,
+    frametexture: *mut c_void,
+    scaledtexture: *mut c_void,
+    framepixels: Vec<u32>,
+    mousebuttonstate: i32,
+}
+
+impl Video {
+    /// `I_InitGraphics`
+    fn new(multiply: c_int, fullscreen: bool) -> Result<Video, String> {
+        // SAFETY: plain calls into SDL with strings that end with a
+        // zero; every pointer that comes back is checked.
+        unsafe {
+            if SDL_Init(SDL_INIT_VIDEO) < 0 {
+                return Err(sdl_error("Could not start SDL video"));
+            }
+
+            let mut flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+            if fullscreen {
+                flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+            }
+            let window = SDL_CreateWindow(
+                c"DOOM".as_ptr(),
+                SDL_WINDOWPOS_CENTERED,
+                SDL_WINDOWPOS_CENTERED,
+                ASPECT_WIDTH * multiply,
+                ASPECT_HEIGHT * multiply,
+                flags,
+            );
+            if window.is_null() {
+                return Err(sdl_error("Could not create a window"));
+            }
+
+            let renderer = SDL_CreateRenderer(window, -1, 0);
+            if renderer.is_null() {
+                return Err(sdl_error("Could not create a renderer"));
+            }
+
+            // Whatever the size of the window, keep 4:3 with black bars.
+            SDL_RenderSetLogicalSize(renderer, ASPECT_WIDTH, ASPECT_HEIGHT);
+
+            let quality = c"SDL_RENDER_SCALE_QUALITY".as_ptr();
+            SDL_SetHint(quality, c"nearest".as_ptr());
+            let frametexture = SDL_CreateTexture(
+                renderer,
+                SDL_PIXELFORMAT_ARGB8888,
+                SDL_TEXTUREACCESS_STREAMING,
+                SCREENWIDTH as c_int,
+                SCREENHEIGHT as c_int,
+            );
+            if frametexture.is_null() {
+                return Err(sdl_error("Could not create the frame texture"));
+            }
+
+            // The frame is first made larger with sharp pixels, and
+            // that is then fitted to the window smoothly. Done without
+            // where the renderer can not draw into a texture.
+            SDL_SetHint(quality, c"linear".as_ptr());
+            let scaledtexture = SDL_CreateTexture(
+                renderer,
+                SDL_PIXELFORMAT_ARGB8888,
+                SDL_TEXTUREACCESS_TARGET,
+                SCREENWIDTH as c_int * 5,
+                SCREENHEIGHT as c_int * 6,
+            );
+
+            SDL_SetRelativeMouseMode(1);
+
+            Ok(Video {
+                window,
+                renderer,
+                frametexture,
+                scaledtexture,
+                framepixels: vec![0; SCREENWIDTH * SCREENHEIGHT],
+                mousebuttonstate: 0,
+            })
+        }
+    }
+
+    /// `I_StartTic`: collects everything SDL has queued since the last
+    /// tic and passes it on as DOOM events.
+    fn start_tic(&mut self, doom: &mut Doom) {
+        let mut sdlevent = SdlEvent([0; 56]);
+        let mut mousedx = 0i32;
+        let mut mousedy = 0i32;
+        let mut mousechanged = false;
+
+        // SAFETY: SDL_PollEvent fills the 56 bytes of an SDL_Event.
+        while unsafe { SDL_PollEvent(&mut sdlevent) } != 0 {
+            match sdlevent.kind() {
+                SDL_QUIT => doom.quit = true,
+                SDL_KEYDOWN => {
+                    // The game tracks held keys itself.
+                    if sdlevent.key_repeat() {
+                        continue;
+                    }
+                    let key = xlatekey(sdlevent.key_sym());
+                    if key != 0 {
+                        doom.post_event(Event::KeyDown(key));
+                    }
+                }
+                SDL_KEYUP => {
+                    let key = xlatekey(sdlevent.key_sym());
+                    if key != 0 {
+                        doom.post_event(Event::KeyUp(key));
+                    }
+                }
+                SDL_MOUSEBUTTONDOWN => {
+                    self.mousebuttonstate |= mouse_button_bit(sdlevent.button());
+                    mousechanged = true;
+                }
+                SDL_MOUSEBUTTONUP => {
+                    self.mousebuttonstate &= !mouse_button_bit(sdlevent.button());
+                    mousechanged = true;
+                }
+                SDL_MOUSEMOTION => {
+                    let (x, y) = sdlevent.motion();
+                    mousedx = mousedx.wrapping_add(x);
+                    mousedy = mousedy.wrapping_add(y);
+                    mousechanged = true;
+                }
+                _ => {}
+            }
+        }
+
+        // The game keeps only the latest mouse event of a tic, so all
+        // motion since the last tic goes out as one event.
+        if mousechanged {
+            doom.post_event(Event::Mouse {
+                buttons: self.mousebuttonstate,
+                x: mousedx.wrapping_shl(2),
+                y: mousedy.wrapping_neg().wrapping_shl(2),
+            });
+        }
+    }
+
+    /// `I_FinishUpdate`
+    fn finish_update(&mut self, doom: &Doom) -> Result<(), String> {
+        // The game draws with a palette; the window wants real colors.
+        let mut palette32 = [0u32; 256];
+        for (color, &[r, g, b]) in palette32.iter_mut().zip(&doom.colors) {
+            *color = 0xff00_0000 | (r as u32) << 16 | (g as u32) << 8 | b as u32;
+        }
+        for (pixel, &index) in self.framepixels.iter_mut().zip(&doom.screen) {
+            *pixel = palette32[index as usize];
+        }
+
+        // SAFETY: the pixels are 320 by 200 of four bytes, as the
+        // texture was made; the pointers were checked when made.
+        unsafe {
+            if SDL_UpdateTexture(
+                self.frametexture,
+                null(),
+                self.framepixels.as_ptr().cast(),
+                (SCREENWIDTH * 4) as c_int,
+            ) < 0
+            {
+                return Err(sdl_error("Could not update the frame"));
+            }
+
+            SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, 255);
+            SDL_RenderClear(self.renderer);
+
+            if !self.scaledtexture.is_null()
+                && SDL_SetRenderTarget(self.renderer, self.scaledtexture) == 0
+            {
+                SDL_RenderCopy(self.renderer, self.frametexture, null(), null());
+                SDL_SetRenderTarget(self.renderer, null_mut());
+                SDL_RenderCopy(self.renderer, self.scaledtexture, null(), null());
+            } else {
+                SDL_RenderCopy(self.renderer, self.frametexture, null(), null());
+            }
+
+            SDL_RenderPresent(self.renderer);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Video {
+    /// `I_ShutdownGraphics`
+    fn drop(&mut self) {
+        // SAFETY: each was made by SDL and is destroyed once.
+        unsafe {
+            SDL_SetRelativeMouseMode(0);
+            if !self.scaledtexture.is_null() {
+                SDL_DestroyTexture(self.scaledtexture);
+            }
+            SDL_DestroyTexture(self.frametexture);
+            SDL_DestroyRenderer(self.renderer);
+            SDL_DestroyWindow(self.window);
+            SDL_Quit();
+        }
+    }
+}
+
+/// `I_GetTime`: returns time in 1/35 second tics.
+fn get_time() -> i32 {
+    // SAFETY: SDL is started.
+    let ms = unsafe { SDL_GetTicks() } as u64;
+    (ms * 35 / 1000) as i32
+}
+
+/// What the command line asked for.
+#[derive(Default)]
+struct Options {
+    iwad: Option<PathBuf>,
+    multiply: Option<c_int>,
+    fullscreen: bool,
+    skill: Option<i32>,
+    warp: Option<(i32, i32)>,
+    playdemo: Option<String>,
+    frames: Option<u32>,
+}
+
+fn options() -> Result<Options, String> {
+    let mut options = Options::default();
+    let mut args = std::env::args().skip(1);
+    let number = |args: &mut dyn Iterator<Item = String>, option: &str| {
+        args.next()
+            .and_then(|value| value.parse::<i32>().ok())
+            .ok_or(format!("{option} needs a number"))
+    };
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-iwad" => {
+                let file = args.next().ok_or("-iwad needs a file")?;
+                options.iwad = Some(PathBuf::from(file));
+            }
+            "-1" => options.multiply = Some(1),
+            "-2" => options.multiply = Some(2),
+            "-3" => options.multiply = Some(3),
+            "-4" => options.multiply = Some(4),
+            "-fullscreen" => options.fullscreen = true,
+            "-skill" => options.skill = Some(number(&mut args, "-skill")?),
+            "-warp" => {
+                let episode = number(&mut args, "-warp")?;
+                let map = number(&mut args, "-warp")?;
+                options.warp = Some((episode, map));
+            }
+            "-playdemo" => {
+                options.playdemo = Some(args.next().ok_or("-playdemo needs a lump")?);
+            }
+            "-frames" => options.frames = Some(number(&mut args, "-frames")? as u32),
+            other => return Err(format!("unknown option {other}")),
+        }
+    }
+    Ok(options)
+}
+
+/// The WAD file to play, as `IdentifyVersion` looks for one.
+fn find_iwad(options: &Options) -> Result<PathBuf, String> {
+    if let Some(file) = &options.iwad {
+        return Ok(file.clone());
+    }
+    let dir = std::env::var_os("DOOMWADDIR").unwrap_or_else(|| ".".into());
+    let dir = Path::new(&dir);
+    ["doom2.wad", "doomu.wad", "doom.wad", "doom1.wad"]
+        .iter()
+        .map(|name| dir.join(name))
+        .find(|file| file.exists())
+        .ok_or(format!(
+            "no WAD file in {}; name one with -iwad or set DOOMWADDIR",
+            dir.display()
+        ))
+}
+
+/// Which game a WAD file holds, by the maps in it.
+fn game_mode(wad: &Wad) -> GameMode {
+    if wad.check_num_for_name("MAP01").is_some() {
+        GameMode::Commercial
+    } else if wad.check_num_for_name("E4M1").is_some() {
+        GameMode::Retail
+    } else if wad.check_num_for_name("E2M1").is_some() {
+        GameMode::Registered
+    } else {
+        GameMode::Shareware
+    }
+}
+
+fn run() -> Result<(), String> {
+    let options = options()?;
+    let mut wad = Wad::new();
+    wad.add_file(find_iwad(&options)?)
+        .map_err(|err| err.to_string())?;
+    let mode = game_mode(&wad);
+
+    let mut doom = Doom::new(&wad, mode).map_err(|err| err.to_string())?;
+    if let Some(demo) = &options.playdemo {
+        doom.play_demo(demo).map_err(|err| err.to_string())?;
+    } else if options.skill.is_some() || options.warp.is_some() {
+        let skill = match options.skill.unwrap_or(3) {
+            1 => Skill::Baby,
+            2 => Skill::Easy,
+            3 => Skill::Medium,
+            4 => Skill::Hard,
+            5 => Skill::Nightmare,
+            _ => return Err("-skill takes 1 to 5".to_string()),
+        };
+        let (episode, map) = options.warp.unwrap_or((1, 1));
+        doom.start_game(skill, episode, map);
+    }
+
+    let mut video = Video::new(options.multiply.unwrap_or(3), options.fullscreen)?;
+
+    // D_DoomLoop, with TryRunTics for a game on one computer: run the
+    // tics that the clock says are due, then draw a frame.
+    let mut oldentertics = get_time();
+    let mut frames = 0;
+    while !doom.quit {
+        let mut counts;
+        loop {
+            let entertic = get_time();
+            counts = entertic - oldentertics;
+            oldentertics = entertic;
+            if counts >= 1 {
+                break;
+            }
+            // SAFETY: SDL is started.
+            unsafe { SDL_Delay(1) };
+        }
+        // After a long halt the game does not try to catch up.
+        for _ in 0..counts.min(35) {
+            video.start_tic(&mut doom);
+            doom.tick().map_err(|err| err.to_string())?;
+            if doom.quit {
+                return Ok(());
+            }
+        }
+
+        // Update display, next frame, with current state.
+        doom.display().map_err(|err| err.to_string())?;
+        video.finish_update(&doom)?;
+
+        frames += 1;
+        if options.frames.is_some_and(|count| frames >= count) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("rustdoom-sdl: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}

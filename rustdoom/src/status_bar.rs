@@ -248,6 +248,9 @@ pub struct StatusBar {
     st_palette: i32,
     /// The palette to show now: 0 is the plain one.
     pub palette: i32,
+    /// A palette the bar has asked for since this was last taken
+    /// (`I_SetPalette`).
+    pub set_palette: Option<i32>,
     stopped: bool,
 
     // What the original keeps in its functions.
@@ -345,6 +348,7 @@ impl StatusBar {
             randomnumber: 0,
             st_palette: 0,
             palette: 0,
+            set_palette: None,
             stopped: true,
             lastcalc: 0,
             calc_oldhealth: -1,
@@ -805,6 +809,7 @@ impl StatusBar {
             self.st_palette = palette;
             // I_SetPalette
             self.palette = palette;
+            self.set_palette = Some(palette);
         }
     }
 
@@ -1093,6 +1098,7 @@ impl StatusBar {
         if !self.stopped {
             // ST_Stop
             self.palette = 0;
+            self.set_palette = Some(0);
         }
 
         self.mode = world.settings.mode;

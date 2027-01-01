@@ -559,6 +559,8 @@ pub struct Game {
     /// A demo ended and the next thing in the title loop is wanted
     /// (`D_AdvanceDemo`).
     pub advancedemo: bool,
+    /// The tics a title picture has left (`pagetic`).
+    pub pagetic: i32,
     /// The program is to end: a demo from the command line ended, or
     /// one was recorded.
     pub quit: bool,
@@ -638,6 +640,7 @@ impl Game {
             demoend: 0,
             singledemo: false,
             advancedemo: false,
+            pagetic: 0,
             quit: false,
             recorded: None,
             savegameslot: 0,
@@ -981,7 +984,14 @@ impl Game {
                 }
             }
         }
-        // (The title pictures have their tic here.)
+        if self.state == GameState::DemoScreen {
+            // D_PageTicker: handles timing for warped projection
+            self.pagetic -= 1;
+            if self.pagetic < 0 {
+                // D_AdvanceDemo
+                self.advancedemo = true;
+            }
+        }
 
         self.gametic += 1;
         Ok(())

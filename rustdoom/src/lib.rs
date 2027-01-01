@@ -27,6 +27,7 @@
 pub mod angle;
 pub mod automap;
 pub mod bbox;
+pub mod doom;
 pub mod finale;
 pub mod fixed;
 pub mod game;
