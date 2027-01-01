@@ -76,7 +76,7 @@ const MAPNAMES2: [&str; 32] = [
     HUSTR_29, HUSTR_30, HUSTR_31, HUSTR_32,
 ];
 
-const CHAT_MACROS: [&str; 10] = [
+pub const CHAT_MACROS: [&str; 10] = [
     HUSTR_CHATMACRO0,
     HUSTR_CHATMACRO1,
     HUSTR_CHATMACRO2,
