@@ -101,7 +101,7 @@ fn fnv(bytes: impl Iterator<Item = u8>) -> u32 {
 
 #[test]
 fn frames_are_drawn_as_in_the_c_game() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let mut doom = Doom::new(&wad, GameMode::Shareware).unwrap();
     // The C game's sounds were cut out when it was recorded.
     doom.game.set_sound_starts(false);

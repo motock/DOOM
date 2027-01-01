@@ -109,11 +109,10 @@ missing from the renderer, and the keys can not be changed yet.
     cargo build
     cargo test
 
-Some tests need the shareware `doom1.wad` (version 1.9), which is not
-part of this source. They look in the directory named by `DOOMWADDIR`,
-then here and one directory up, and pass with a note when it is absent:
-
-    DOOMWADDIR=/path/to/wads cargo test
+Most tests need the shareware `doom1.wad` (version 1.9, 4196020
+bytes). The repository has it in `../linuxdoom-1.10`. The tests look in
+the directory named by `DOOMWADDIR`, then here, one directory up and
+in `../linuxdoom-1.10`, and fail when it is in none of them.
 
 ## Playing
 

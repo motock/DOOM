@@ -29,7 +29,7 @@ use rustdoom::rdata::{Pictures, RenderData};
 
 #[test]
 fn the_menu_answers_keys_as_in_the_c_game() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
         wad: &wad,

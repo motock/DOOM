@@ -21,7 +21,7 @@ use rustdoom::play::GameMode;
 use rustdoom::rdata::{Pictures, RenderData};
 
 fn sounds_of(demo: &str, theirs: &str) {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
         wad: &wad,

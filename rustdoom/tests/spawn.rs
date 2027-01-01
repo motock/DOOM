@@ -85,7 +85,7 @@ const EXPECTED: [Expected; 5] = [
 
 #[test]
 fn things_spawn_as_in_the_c_game() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
         wad: &wad,
@@ -117,7 +117,7 @@ fn things_spawn_as_in_the_c_game() {
 
 #[test]
 fn things_are_linked_into_sectors_and_blocks() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
         wad: &wad,

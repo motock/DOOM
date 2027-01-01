@@ -32,7 +32,7 @@ use rustdoom::render::{
 };
 
 fn check_map(name: &str, views: &str, expected: usize) {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let mut data = RenderData::new(&wad).unwrap();
     let mut level = Level::load(
         &wad,

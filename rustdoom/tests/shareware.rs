@@ -4,14 +4,14 @@
 //! stopping it in a debugger once it had loaded each map and folding
 //! every field of its map structures into one hash.
 //!
-//! The data file is not part of this source. These tests look for
-//! `doom1.wad` (version 1.9, 4196020 bytes) in the directory named by
-//! `DOOMWADDIR`, then in this directory and the one above, and pass
-//! with a note when it is not there.
+//! These tests look for `doom1.wad` (version 1.9, 4196020 bytes) in
+//! the directory named by `DOOMWADDIR`, then in this package, one
+//! directory up and in `linuxdoom-1.10`, where the repository has it,
+//! and fail when it is not there.
 
 mod common;
 
-use common::{shareware_wad, Hash};
+use common::{find_shareware, shareware_wad, Hash};
 use rustdoom::level::{Level, SlopeType};
 use rustdoom::rdata::{Pictures, RenderData};
 
@@ -169,7 +169,7 @@ const EXPECTED: [Expected; 3] = [
 
 #[test]
 fn the_wad_directory_reads() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
 
     assert_eq!(wad.num_lumps(), 1264);
     assert_eq!(
@@ -193,7 +193,7 @@ fn the_wad_directory_reads() {
 
 #[test]
 fn maps_load_as_in_the_c_game() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
 
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
@@ -228,7 +228,7 @@ fn maps_load_as_in_the_c_game() {
 
 #[test]
 fn every_map_loads() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
 
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
@@ -290,7 +290,7 @@ fn render_data_hash(data: &RenderData) -> u32 {
 
 #[test]
 fn render_data_loads_as_in_the_c_game() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
 
     assert_eq!(data.textures.len(), 125);
@@ -304,7 +304,7 @@ fn render_data_loads_as_in_the_c_game() {
 /// The pixels of all 79 such textures match the ones the C game builds.
 #[test]
 fn composites_build_as_in_the_c_game() {
-    let Some(wad) = shareware_wad() else { return };
+    let wad = shareware_wad();
     let mut data = RenderData::new(&wad).unwrap();
 
     let mut h = Hash(2166136261);
@@ -326,4 +326,10 @@ fn composites_build_as_in_the_c_game() {
 
     assert_eq!(count, 79);
     assert_eq!(h.0, 0xf44806e7);
+}
+
+#[test]
+#[should_panic(expected = "doom1.wad v1.9 (4196020 bytes) not found in [\"no/such/place\"]")]
+fn a_missing_wad_fails_and_says_where_it_looked() {
+    find_shareware(&["no/such/place".into()]);
 }
