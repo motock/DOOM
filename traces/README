@@ -46,3 +46,20 @@ What is done to the game in the last four is in script.c, which is not
 part of the game. Besides these lines the tests hold the FNV-1a hash of
 each whole file. All of them come from this script and never from the
 Rust game: where the two differ, the C game is right.
+
+
+Scenarios
+
+The demos do not reach everything, so rustdoom/tests/scenario_*.rs make
+demos of their own: a script of commands on a map in which some things
+and lines may have been changed. To record the C game playing them:
+
+  cd rustdoom
+  RUSTDOOM_SCENARIO_OUT=/tmp/scenarios \
+      cargo test --no-fail-fast --test 'scenario_*'
+  ../traces/record.sh /tmp/traces /tmp/scenarios
+
+The first command writes the demo and the changed WAD of each scenario
+to /tmp/scenarios/<name>, the second the trace to /tmp/traces/<name>.txt.
+Its first 200 lines go into rustdoom/tests/demos/<name>.txt, and the
+FNV-1a hash of all of it into the test.

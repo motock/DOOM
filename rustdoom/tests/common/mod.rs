@@ -1,6 +1,8 @@
 //! What the tests that need the shareware data file share.
 #![allow(dead_code)]
 
+pub mod scenario;
+
 use std::path::PathBuf;
 
 use rustdoom::wad::Wad;
