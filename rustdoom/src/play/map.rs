@@ -1754,13 +1754,10 @@ impl World {
     /// `P_RadiusAttack`: source is the creature that caused the
     /// explosion at spot.
     pub fn radius_attack(&mut self, spot: ThinkerId, source: Option<ThinkerId>, damage: i32) {
-        let dist = Fixed::from_int(damage) + MAXRADIUS;
         let (sx, sy) = (self.mo(spot).x, self.mo(spot).y);
         let (orgx, orgy) = (self.level.blockmap.orgx, self.level.blockmap.orgy);
-        let yh = (sy + dist - orgy).0 >> MAPBLOCKSHIFT;
-        let yl = (sy - dist - orgy).0 >> MAPBLOCKSHIFT;
-        let xh = (sx + dist - orgx).0 >> MAPBLOCKSHIFT;
-        let xl = (sx - dist - orgx).0 >> MAPBLOCKSHIFT;
+        let (xl, xh) = blast_blocks(sx, orgx, damage);
+        let (yl, yh) = blast_blocks(sy, orgy, damage);
         self.mv.bombspot = spot;
         self.mv.bombsource = source;
         self.mv.bombdamage = damage;
@@ -1831,9 +1828,41 @@ impl World {
     }
 }
 
+/// The first and last square of the blockmap that `P_RadiusAttack`
+/// searches along one axis, for a blast at `spot` on a map whose
+/// blockmap starts at `org`.
+///
+/// The original means to reach MAXRADIUS further, but writes
+/// `(damage+MAXRADIUS)<<FRACBITS` with a MAXRADIUS that is a fixed
+/// point number already: shifted once more it leaves the 32 bits, and
+/// the reach is the damage alone.
+fn blast_blocks(spot: Fixed, org: Fixed, damage: i32) -> (i32, i32) {
+    let dist = Fixed::from_int(damage);
+    (
+        (spot - dist - org).0 >> MAPBLOCKSHIFT,
+        (spot + dist - org).0 >> MAPBLOCKSHIFT,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blast_searches_no_further_than_its_damage() {
+        // From 142 to 398. 32 units more would begin in square 0.
+        assert_eq!(blast_blocks(fx(270), fx(0), 128), (1, 3));
+        // From 122 to 378. 32 units more would end in square 3.
+        assert_eq!(blast_blocks(fx(250), fx(0), 128), (0, 2));
+        // The same as the first, on a map that starts elsewhere.
+        assert_eq!(blast_blocks(fx(-730), fx(-1000), 128), (1, 3));
+    }
+
+    #[test]
+    fn a_blast_ending_on_the_edge_of_a_block_takes_in_that_block() {
+        assert_eq!(blast_blocks(fx(256), fx(0), 128), (1, 3));
+        assert_eq!(blast_blocks(fx(256) - Fixed(1), fx(0), 128), (0, 2));
+    }
 
     fn fx(n: i32) -> Fixed {
         Fixed::from_int(n)
