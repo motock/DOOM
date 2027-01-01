@@ -55,7 +55,7 @@ it: the monsters that only DOOM II has (their actions are noted when
 wanted, see `play/todo.rs`).
 
 Code the demos do not reach is ported but not yet checked against the
-C game: crushers and teleporters, among others.
+C game: crushers, among others.
 
 The game around the levels (`game`) starts games, goes from level to
 level, brings dead players back, plays and records demos, and turns
