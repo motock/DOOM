@@ -10,6 +10,7 @@
 //   -script music   work the title, the menu and a game with keys
 //   -script settings  write the settings to the file named by -out
 //   -script shot    take a picture of the screen at tic 100
+//   -script detail  change the detail and the size of the view
 //   -script spawn   write a trace line for five maps as they are set up
 
 #include <string.h>
@@ -22,8 +23,10 @@
 #include "i_system.h"
 #include "m_argv.h"
 #include "p_local.h"
+#include "r_local.h"
 #include "s_sound.h"
 #include "st_stuff.h"
+#include "v_video.h"
 
 void G_DoSaveGame (void);
 void D_PostEvent (event_t* ev);
@@ -155,6 +158,51 @@ static void Shot (void)
 	I_Error ("taken");
 }
 
+// The size and the detail are those of the menu, without its sounds.
+static void Detail (void)
+{
+    static const struct { int tic; int blocks; int detail; } views[] =
+    {
+	{0, 9, 1}, {300, 11, 1}, {600, 10, 1}, {900, 5, 1}, {1200, 3, 1},
+	{1500, 9, 0}, {1600, 9, 1}
+    };
+    static const char	cheat[] = "idbeholdi";
+    event_t	ev;
+    unsigned	i;
+
+    for (i=0 ; i<sizeof(views)/sizeof(views[0]) ; i++)
+	if (views[i].tic == gametic)
+	    R_SetViewSize (views[i].blocks, views[i].detail);
+    if (gametic == 400)
+	for (i=0 ; cheat[i] ; i++)
+	{
+	    memset (&ev, 0, sizeof(ev));
+	    ev.type = ev_keydown;
+	    ev.data1 = cheat[i];
+	    ST_Responder (&ev);
+	}
+}
+
+// Called by D_Display in place of I_FinishUpdate. With -frames a line
+// for each frame: the number of the next tic, the left edge and the
+// height of the view, and FNV-1a of the screen.
+void T_FinishUpdate (void)
+{
+    static FILE*	frames;
+    unsigned		hash = 2166136261u;
+    int			p = M_CheckParm ("-frames");
+    int			i;
+
+    if (!p || p >= myargc-1)
+	return;
+    if (!frames && !(frames = fopen (myargv[p+1], "w")))
+	I_Error ("-frames: no file to write");
+    for (i=0 ; i<SCREENWIDTH*SCREENHEIGHT ; i++)
+	hash = (hash ^ screens[0][i]) * 16777619;
+    fprintf (frames, "%d %d %d %08x\n", gametic, viewwindowx, viewheight, hash);
+    fflush (frames);
+}
+
 static void Settings (void)
 {
     defaultfile = Out ();
@@ -192,6 +240,8 @@ void T_Ticker (void)
 	Settings ();
     else if (!strcmp (script, "shot"))
 	Shot ();
+    else if (!strcmp (script, "detail"))
+	Detail ();
     else if (!strcmp (script, "spawn"))
 	Spawn ();
     else if (!strcmp (script, "save") && gametic == 1000)
