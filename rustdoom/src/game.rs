@@ -8,13 +8,13 @@
 //! in: the WAD and its pictures to load a level with, and the commands
 //! of the players for a tic.
 //!
-//! Not done here yet: saving and loading games, the intermission and
-//! finale screens (the game waits in their state until it is told they
+//! Not done here yet: the intermission and finale screens (the game waits in their state until it is told they
 //! are over), and the parts of the original that talk to the menu, the
 //! status bar, the map and the network.
 
 use crate::info::MF_SHADOW;
 use crate::play::player::{PlayerState, TicCmd, MAXPLAYERS};
+use crate::play::saveg::Reader;
 use crate::play::spec::Exit;
 use crate::play::user::{BT_ATTACK, BT_CHANGE, BT_SPECIAL, BT_USE, BT_WEAPONSHIFT};
 use crate::play::{Carry, GameMode, GameSettings, Skill, World};
@@ -31,6 +31,16 @@ const BTS_SAVEMASK: u8 = 4 + 8 + 16;
 const BTS_SAVESHIFT: u8 = 2;
 
 const DEMOMARKER: u8 = 0x80;
+
+const SAVEGAMESIZE: usize = 0x100000;
+const SAVESTRINGSIZE: usize = 24;
+const VERSIONSIZE: usize = 16;
+const GGSAVED: &str = "game saved.";
+
+/// The name of the file a saved game is kept in.
+pub fn save_game_name(slot: i32) -> String {
+    format!("doomsav{slot}.dsg")
+}
 
 // Keys, as the game numbers them.
 pub const KEY_RIGHTARROW: usize = 0xae;
@@ -552,6 +562,10 @@ pub struct Game {
 
     pub savegameslot: i32,
     pub savedescription: String,
+    /// A saved game to load.
+    savebuffer: Vec<u8>,
+    /// A game that was saved, with its slot: the file to write.
+    pub saved: Option<(i32, Vec<u8>)>,
 
     pub input: Input,
 
@@ -610,6 +624,8 @@ impl Game {
             recorded: None,
             savegameslot: 0,
             savedescription: String::new(),
+            savebuffer: Vec::new(),
+            saved: None,
             input: Input::default(),
             unported: Vec::new(),
         }
@@ -789,14 +805,8 @@ impl Game {
             match self.action {
                 GameAction::LoadLevel => self.do_load_level(wad, pictures)?,
                 GameAction::NewGame => self.do_new_game(wad, pictures)?,
-                GameAction::LoadGame => {
-                    self.unported("loading a saved game");
-                    self.action = GameAction::Nothing;
-                }
-                GameAction::SaveGame => {
-                    self.unported("saving a game");
-                    self.action = GameAction::Nothing;
-                }
+                GameAction::LoadGame => self.do_load_game(wad, pictures)?,
+                GameAction::SaveGame => self.do_save_game(),
                 GameAction::PlayDemo => self.do_play_demo(wad, pictures)?,
                 GameAction::Completed => self.do_completed(),
                 GameAction::Victory => self.start_finale(),
@@ -1067,6 +1077,108 @@ impl Game {
         self.action = GameAction::Nothing;
         self.viewactive = true;
         Ok(())
+    }
+
+    /// `G_LoadGame`: can be called by the startup code or the menu
+    /// task. Takes the bytes of the file.
+    pub fn load_game(&mut self, save: Vec<u8>) {
+        self.savebuffer = save;
+        self.action = GameAction::LoadGame;
+    }
+
+    /// `G_DoLoadGame`
+    fn do_load_game(&mut self, wad: &Wad, pictures: &impl PictureLookup) -> Result<(), WadError> {
+        self.action = GameAction::Nothing;
+
+        let save = std::mem::take(&mut self.savebuffer);
+        let mut rd = Reader::new(&save, SAVESTRINGSIZE);
+
+        // skip the description field
+        let mut vcheck = [0u8; VERSIONSIZE];
+        let version = format!("version {VERSION}");
+        vcheck[..version.len()].copy_from_slice(version.as_bytes());
+        let found = save.get(SAVESTRINGSIZE..SAVESTRINGSIZE + VERSIONSIZE);
+        let same = found.is_some_and(|found| {
+            // The original compares up to the first zero byte.
+            let end = found.iter().position(|&b| b == 0).unwrap_or(VERSIONSIZE);
+            found[..end] == *version.as_bytes()
+        });
+        if !same {
+            // bad version
+            return Ok(());
+        }
+        rd.pos += VERSIONSIZE;
+
+        let bad = |err: String| WadError::BadLump(err);
+        let mut byte = || rd.byte().map_err(bad);
+        let skill = Skill::from_number(byte()? as i32)
+            .ok_or_else(|| bad("the saved game has an unknown skill".to_string()))?;
+        let episode = byte()? as i32;
+        let map = byte()? as i32;
+        for i in 0..MAXPLAYERS {
+            self.playeringame[i] = byte()? != 0;
+        }
+
+        // load a base level
+        self.init_new(wad, pictures, skill, episode, map)?;
+
+        // get the times
+        let a = byte()? as i32;
+        let b = byte()? as i32;
+        let c = byte()? as i32;
+
+        let world = self.world.as_mut().expect("a game was started");
+        world.leveltime = (a << 16) + (b << 8) + c;
+
+        // dearchive all the modifications
+        world.unarchive(&mut rd).map_err(bad)?;
+
+        if rd.byte().map_err(bad)? != 0x1d {
+            return Err(bad("Bad savegame".to_string()));
+        }
+
+        // (The view is set to its size again and the border drawn.)
+        Ok(())
+    }
+
+    /// `G_DoSaveGame`: the file is left in `saved` for whoever runs
+    /// the game to write.
+    pub fn do_save_game(&mut self) {
+        self.action = GameAction::Nothing;
+        let Some(world) = self.world.as_mut() else {
+            return;
+        };
+
+        let mut save = vec![0u8; SAVESTRINGSIZE + VERSIONSIZE];
+        let description = self.savedescription.as_bytes();
+        let length = description.len().min(SAVESTRINGSIZE);
+        save[..length].copy_from_slice(&description[..length]);
+        let version = format!("version {VERSION}");
+        save[SAVESTRINGSIZE..SAVESTRINGSIZE + version.len()].copy_from_slice(version.as_bytes());
+
+        save.push(self.skill as u8);
+        save.push(self.episode as u8);
+        save.push(self.map as u8);
+        for ingame in self.playeringame {
+            save.push(ingame as u8);
+        }
+        save.push((world.leveltime >> 16) as u8);
+        save.push((world.leveltime >> 8) as u8);
+        save.push(world.leveltime as u8);
+
+        world.archive(&mut save);
+
+        // consistancy marker
+        save.push(0x1d);
+
+        assert!(save.len() <= SAVEGAMESIZE, "Savegame buffer overrun");
+
+        self.saved = Some((self.savegameslot, save));
+        self.savedescription.clear();
+
+        world.players[self.consoleplayer].message = Some(GGSAVED);
+
+        // (The border is drawn again.)
     }
 
     /// `G_SaveGame`: called by the menu task. Description is a 24 byte

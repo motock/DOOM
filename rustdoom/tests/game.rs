@@ -179,3 +179,87 @@ fn a_recorded_demo_plays_back_the_same() {
 
     assert_eq!(played, replayed);
 }
+
+/// Plays DEMO3 with the game saved and loaded again at tic 1000, as
+/// the C game was made to do under a debugger (`G_DoSaveGame`, then
+/// `G_LoadGame` with the file it wrote). What a saved game does not
+/// hold is lost and the random numbers start over, so the rest of the
+/// demo goes another way than without the load, and the same way in
+/// both games. `tests/demos/save3.txt` holds the lines of the trace
+/// around the load and the last.
+#[test]
+fn a_saved_game_loads_as_in_the_c_game() {
+    const LINES: usize = 2135;
+    const HASH: u32 = 0x52574753;
+
+    let Some(wad) = shareware_wad() else { return };
+    let data = RenderData::new(&wad).unwrap();
+    let pictures = Pictures {
+        wad: &wad,
+        data: &data,
+    };
+
+    let mut game = Game::new(GameMode::Shareware);
+    game.singledemo = true;
+    game.defered_play_demo(wad.lump_by_name("DEMO3").unwrap().to_vec());
+
+    let idle = [TicCmd::default(); 4];
+    let mut ours = Vec::new();
+    while !game.quit {
+        let gametic = game.gametic;
+        let loading = gametic == 1000;
+        if loading {
+            game.savegameslot = 5;
+            game.savedescription = "test".to_string();
+            game.do_save_game();
+            let (slot, save) = game.saved.take().unwrap();
+            assert_eq!(slot, 5);
+            assert_eq!(&save[..5], b"test\0");
+            assert_eq!(&save[24..36], b"version 110\0");
+            if let Ok(path) = std::env::var("RUSTDOOM_SAVE_OUT") {
+                std::fs::write(path, &save).unwrap();
+            }
+
+            // Another file to load, to try one the C game wrote.
+            let save = match std::env::var("RUSTDOOM_SAVE_IN") {
+                Ok(path) => std::fs::read(path).unwrap(),
+                Err(_) => save,
+            };
+            game.load_game(save);
+        }
+
+        game.ticker(&wad, &pictures, &idle).unwrap();
+
+        if loading {
+            // Loading a game ends the demo; it is made to go on, with
+            // the tic of the load played without its command.
+            assert!(!game.demoplayback);
+            assert!(game.usergame);
+            game.demoplayback = true;
+        }
+        if game.demoplayback {
+            ours.push(game.world.as_ref().unwrap().trace_line(gametic));
+        }
+    }
+
+    assert_eq!(game.unported, [] as [&str; 0]);
+
+    if let Ok(path) = std::env::var("RUSTDOOM_TRACE_OUT") {
+        std::fs::write(path, ours.join("\n") + "\n").unwrap();
+    }
+
+    let mut theirs = include_str!("demos/save3.txt").lines();
+    for line in &ours[998..1004] {
+        assert_eq!(Some(line.as_str()), theirs.next());
+    }
+    assert_eq!(ours.last().map(String::as_str), theirs.next(), "last line");
+
+    assert_eq!(ours.len(), LINES);
+    let mut hash: u32 = 2166136261;
+    for line in &ours {
+        for byte in line.bytes().chain([b'\n']) {
+            hash = (hash ^ byte as u32).wrapping_mul(16777619);
+        }
+    }
+    assert_eq!(hash, HASH, "hash of the whole trace");
+}

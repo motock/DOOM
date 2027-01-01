@@ -20,6 +20,7 @@ pub mod plats;
 pub mod player;
 mod pspr;
 pub mod reborn;
+pub mod saveg;
 mod sight;
 pub mod spec;
 pub mod switch;
