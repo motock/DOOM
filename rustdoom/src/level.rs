@@ -8,14 +8,14 @@
 //! Where the original links structures with pointers, these hold
 //! indices into the `Level`'s lists.
 //!
-//! Not done here yet: spawning the map's things, and looking up wall
-//! and floor pictures, which need parts of the game that come later.
-//! Until then sides and sectors keep the names of their pictures.
+//! Not done here yet: spawning the map's things, which needs the play
+//! simulation.
 
 use crate::angle::Angle;
 use crate::bbox::{self, BBox, BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP};
 use crate::fixed::{Fixed, FRACBITS};
-use crate::wad::{lump_name_from_bytes, LumpName, Wad, WadError};
+use crate::rdata::PictureLookup;
+use crate::wad::{lump_name_from_bytes, Wad, WadError};
 
 // Order of the lumps of a map, counted from its marker.
 pub const ML_LABEL: usize = 0;
@@ -72,10 +72,9 @@ pub struct Vertex {
 pub struct Sector {
     pub floorheight: Fixed,
     pub ceilingheight: Fixed,
-    /// Name of the floor picture.
-    pub floorpic: LumpName,
-    /// Name of the ceiling picture.
-    pub ceilingpic: LumpName,
+    /// The flats of the floor and ceiling, counted from the first flat.
+    pub floorpic: i16,
+    pub ceilingpic: i16,
     pub lightlevel: i16,
     pub special: i16,
     pub tag: i16,
@@ -94,10 +93,10 @@ pub struct Side {
     pub textureoffset: Fixed,
     /// Added to the row the texture is read from.
     pub rowoffset: Fixed,
-    /// Names of the wall textures.
-    pub toptexture: LumpName,
-    pub bottomtexture: LumpName,
-    pub midtexture: LumpName,
+    /// Texture numbers. Zero means no texture.
+    pub toptexture: i16,
+    pub bottomtexture: i16,
+    pub midtexture: i16,
     /// The sector this side faces.
     pub sector: usize,
 }
@@ -251,8 +250,9 @@ pub fn map_lump_name(episode: i32, map: i32, commercial: bool) -> String {
 
 impl Level {
     /// The loading half of `P_SetupLevel`: reads the map whose marker
-    /// lump has this name.
-    pub fn load(wad: &Wad, name: &str) -> Result<Level, WadError> {
+    /// lump has this name. `pictures` turns the names of wall and floor
+    /// pictures into their numbers.
+    pub fn load(wad: &Wad, name: &str, pictures: &impl PictureLookup) -> Result<Level, WadError> {
         let lumpnum = wad.get_num_for_name(name)?;
         if lumpnum + ML_BLOCKMAP >= wad.num_lumps() {
             return Err(bad(format!("{name} is not followed by the lumps of a map")));
@@ -261,8 +261,8 @@ impl Level {
         // note: most of this ordering is important
         let blockmap = load_blockmap(wad.lump(lumpnum + ML_BLOCKMAP))?;
         let vertexes = load_vertexes(wad.lump(lumpnum + ML_VERTEXES));
-        let mut sectors = load_sectors(wad.lump(lumpnum + ML_SECTORS));
-        let sides = load_sidedefs(wad.lump(lumpnum + ML_SIDEDEFS), &sectors)?;
+        let mut sectors = load_sectors(wad.lump(lumpnum + ML_SECTORS), pictures)?;
+        let sides = load_sidedefs(wad.lump(lumpnum + ML_SIDEDEFS), &sectors, pictures)?;
         let lines = load_linedefs(wad.lump(lumpnum + ML_LINEDEFS), &vertexes, &sides)?;
         let mut subsectors = load_subsectors(wad.lump(lumpnum + ML_SSECTORS));
         let nodes = load_nodes(wad.lump(lumpnum + ML_NODES));
@@ -307,36 +307,49 @@ fn load_vertexes(data: &[u8]) -> Vec<Vertex> {
 }
 
 /// `P_LoadSectors`
-fn load_sectors(data: &[u8]) -> Vec<Sector> {
+fn load_sectors(data: &[u8], pictures: &impl PictureLookup) -> Result<Vec<Sector>, WadError> {
     data.chunks_exact(26)
-        .map(|ms| Sector {
-            floorheight: fixed(ms, 0),
-            ceilingheight: fixed(ms, 2),
-            floorpic: lump_name_from_bytes(&ms[4..12]),
-            ceilingpic: lump_name_from_bytes(&ms[12..20]),
-            lightlevel: short(ms, 20),
-            special: short(ms, 22),
-            tag: short(ms, 24),
-            soundorg: Vertex {
-                x: Fixed::ZERO,
-                y: Fixed::ZERO,
-            },
-            blockbox: [0; 4],
-            lines: Vec::new(),
+        .map(|ms| {
+            Ok(Sector {
+                floorheight: fixed(ms, 0),
+                ceilingheight: fixed(ms, 2),
+                floorpic: pictures.flat_num_for_name(&lump_name_from_bytes(&ms[4..12]))? as i16,
+                ceilingpic: pictures.flat_num_for_name(&lump_name_from_bytes(&ms[12..20]))? as i16,
+                lightlevel: short(ms, 20),
+                special: short(ms, 22),
+                tag: short(ms, 24),
+                soundorg: Vertex {
+                    x: Fixed::ZERO,
+                    y: Fixed::ZERO,
+                },
+                blockbox: [0; 4],
+                lines: Vec::new(),
+            })
         })
         .collect()
 }
 
 /// `P_LoadSideDefs`
-fn load_sidedefs(data: &[u8], sectors: &[Sector]) -> Result<Vec<Side>, WadError> {
+fn load_sidedefs(
+    data: &[u8],
+    sectors: &[Sector],
+    pictures: &impl PictureLookup,
+) -> Result<Vec<Side>, WadError> {
+    // The name is looked up as it stands in the lump, all eight bytes.
+    let texture = |name: &[u8]| -> Result<i16, WadError> {
+        let mut name8 = [0u8; 8];
+        name8.copy_from_slice(name);
+        Ok(pictures.texture_num_for_name(&name8)? as i16)
+    };
+
     data.chunks_exact(30)
         .map(|msd| {
             Ok(Side {
                 textureoffset: fixed(msd, 0),
                 rowoffset: fixed(msd, 2),
-                toptexture: lump_name_from_bytes(&msd[4..12]),
-                bottomtexture: lump_name_from_bytes(&msd[12..20]),
-                midtexture: lump_name_from_bytes(&msd[20..28]),
+                toptexture: texture(&msd[4..12])?,
+                bottomtexture: texture(&msd[12..20])?,
+                midtexture: texture(&msd[20..28])?,
                 sector: index(short(msd, 28), sectors.len(), "sidedef sector")?,
             })
         })
@@ -568,6 +581,27 @@ fn group_lines(
 mod tests {
     use super::*;
     use crate::wad::tests::build_wad;
+    use crate::wad::LumpName;
+
+    /// Numbers pictures by the last character of their names.
+    struct ByLastDigit;
+
+    fn last_digit(name: &LumpName) -> i32 {
+        let len = name.iter().position(|&c| c == 0).unwrap_or(8);
+        match name[..len].last() {
+            Some(c) if c.is_ascii_digit() => (c - b'0') as i32,
+            _ => 0,
+        }
+    }
+
+    impl PictureLookup for ByLastDigit {
+        fn flat_num_for_name(&self, name: &LumpName) -> Result<i32, WadError> {
+            Ok(last_digit(name))
+        }
+        fn texture_num_for_name(&self, name: &LumpName) -> Result<i32, WadError> {
+            Ok(last_digit(name))
+        }
+    }
 
     fn shorts(values: &[i16]) -> Vec<u8> {
         values.iter().flat_map(|v| v.to_le_bytes()).collect()
@@ -638,7 +672,7 @@ mod tests {
 
     #[test]
     fn loads_a_room() {
-        let level = Level::load(&square_room(), "e1m1").unwrap();
+        let level = Level::load(&square_room(), "e1m1", &ByLastDigit).unwrap();
 
         assert_eq!(level.vertexes.len(), 4);
         assert_eq!(
@@ -651,7 +685,7 @@ mod tests {
 
         let sector = &level.sectors[0];
         assert_eq!(sector.ceilingheight, Fixed::from_int(128));
-        assert_eq!(&sector.floorpic, b"FLOOR4_8");
+        assert_eq!((sector.floorpic, sector.ceilingpic), (8, 5));
         assert_eq!((sector.lightlevel, sector.tag), (160, 7));
         assert_eq!(sector.lines, vec![0, 1, 2, 3]);
         assert_eq!(
@@ -669,7 +703,7 @@ mod tests {
             (side.textureoffset, side.rowoffset),
             (Fixed::from_int(8), Fixed::from_int(-4))
         );
-        assert_eq!(&side.midtexture, b"STARTAN3");
+        assert_eq!((side.toptexture, side.midtexture), (0, 3));
 
         let west = &level.lines[0];
         assert_eq!((west.dx, west.dy), (Fixed::ZERO, Fixed::from_int(256)));
@@ -700,7 +734,7 @@ mod tests {
     #[test]
     fn a_missing_map_is_an_error() {
         assert!(matches!(
-            Level::load(&square_room(), "E1M2"),
+            Level::load(&square_room(), "E1M2", &ByLastDigit),
             Err(WadError::LumpNotFound(_))
         ));
     }

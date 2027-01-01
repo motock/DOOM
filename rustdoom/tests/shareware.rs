@@ -9,53 +9,11 @@
 //! `DOOMWADDIR`, then in this directory and the one above, and pass
 //! with a note when it is not there.
 
-use std::path::PathBuf;
+mod common;
 
+use common::{shareware_wad, Hash};
 use rustdoom::level::{Level, SlopeType};
-use rustdoom::wad::Wad;
-
-fn shareware_wad() -> Option<Wad> {
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Ok(dir) = std::env::var("DOOMWADDIR") {
-        dirs.push(dir.into());
-    }
-    let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    dirs.push(here.clone());
-    dirs.push(here.join(".."));
-    dirs.push(here.join("../linuxdoom-1.10"));
-
-    for dir in dirs {
-        let path = dir.join("doom1.wad");
-        match std::fs::metadata(&path) {
-            Ok(meta) if meta.len() == 4196020 => {
-                let mut wad = Wad::new();
-                wad.add_file(&path).expect("doom1.wad should load");
-                return Some(wad);
-            }
-            _ => continue,
-        }
-    }
-
-    eprintln!("doom1.wad v1.9 not found: set DOOMWADDIR to run this test");
-    None
-}
-
-/// 32 bit FNV-1a over 32 bit values, low byte first.
-struct Hash(u32);
-
-impl Hash {
-    fn add(&mut self, value: i64) {
-        let mut value = value as u32;
-        for _ in 0..4 {
-            self.0 = (self.0 ^ (value & 0xff)).wrapping_mul(16777619);
-            value >>= 8;
-        }
-    }
-
-    fn index(&mut self, value: Option<usize>) {
-        self.add(value.map_or(-1, |v| v as i64));
-    }
-}
+use rustdoom::rdata::{Pictures, RenderData};
 
 fn level_hash(level: &Level) -> u32 {
     let mut h = Hash(2166136261);
@@ -70,6 +28,8 @@ fn level_hash(level: &Level) -> u32 {
         h.add(s.lightlevel as i64);
         h.add(s.special as i64);
         h.add(s.tag as i64);
+        h.add(s.floorpic as i64);
+        h.add(s.ceilingpic as i64);
         h.add(s.lines.len() as i64);
         h.add(s.soundorg.x.0 as i64);
         h.add(s.soundorg.y.0 as i64);
@@ -83,6 +43,9 @@ fn level_hash(level: &Level) -> u32 {
     for s in &level.sides {
         h.add(s.textureoffset.0 as i64);
         h.add(s.rowoffset.0 as i64);
+        h.add(s.toptexture as i64);
+        h.add(s.bottomtexture as i64);
+        h.add(s.midtexture as i64);
         h.add(s.sector as i64);
     }
     for l in &level.lines {
@@ -170,7 +133,7 @@ const EXPECTED: [Expected; 3] = [
         bmapheight: 23,
         bmaporgx: -50855936,
         bmaporgy: -319291392,
-        hash: 0x739e4c6c,
+        hash: 0xb1c5da95,
     },
     Expected {
         name: "E1M5",
@@ -185,7 +148,7 @@ const EXPECTED: [Expected; 3] = [
         bmapheight: 26,
         bmaporgx: -147324928,
         bmaporgy: -48758784,
-        hash: 0xd49f6b6d,
+        hash: 0xc5d05243,
     },
     Expected {
         name: "E1M8",
@@ -200,7 +163,7 @@ const EXPECTED: [Expected; 3] = [
         bmapheight: 56,
         bmaporgx: -190316544,
         bmaporgy: -31981568,
-        hash: 0xbcc12e57,
+        hash: 0x8c3e0ed1,
     },
 ];
 
@@ -232,8 +195,14 @@ fn the_wad_directory_reads() {
 fn maps_load_as_in_the_c_game() {
     let Some(wad) = shareware_wad() else { return };
 
+    let data = RenderData::new(&wad).unwrap();
+    let pictures = Pictures {
+        wad: &wad,
+        data: &data,
+    };
+
     for want in &EXPECTED {
-        let level = Level::load(&wad, want.name).unwrap();
+        let level = Level::load(&wad, want.name, &pictures).unwrap();
         let name = want.name;
 
         assert_eq!(level.vertexes.len(), want.vertexes, "{name} vertexes");
@@ -261,9 +230,15 @@ fn maps_load_as_in_the_c_game() {
 fn every_map_loads() {
     let Some(wad) = shareware_wad() else { return };
 
+    let data = RenderData::new(&wad).unwrap();
+    let pictures = Pictures {
+        wad: &wad,
+        data: &data,
+    };
+
     for map in 1..=9 {
         let name = rustdoom::level::map_lump_name(1, map, false);
-        let level = Level::load(&wad, &name).unwrap();
+        let level = Level::load(&wad, &name, &pictures).unwrap();
         assert!(!level.things.is_empty(), "{name} has things");
         assert_eq!(
             level.reject.len(),
@@ -271,4 +246,84 @@ fn every_map_loads() {
             "{name} reject table"
         );
     }
+}
+
+/// Folds the texture tables into one number, as was done in the C game.
+fn render_data_hash(data: &RenderData) -> u32 {
+    let mut h = Hash(2166136261);
+
+    for t in &data.textures {
+        h.add(t.width as i64);
+        h.add(t.height as i64);
+        h.add(t.patches.len() as i64);
+        for p in &t.patches {
+            h.add(p.originx as i64);
+            h.add(p.originy as i64);
+            h.add(p.patch as i64);
+        }
+        h.add(t.widthmask as i64);
+        h.add(t.heightfixed.0 as i64);
+        h.add(t.compositesize as i64);
+        for x in 0..t.width as usize {
+            h.add(t.columnlump[x] as i64);
+            h.add(t.columnofs[x] as i64);
+        }
+    }
+    for value in [
+        data.firstflat,
+        data.lastflat,
+        data.numflats,
+        data.firstspritelump,
+        data.lastspritelump,
+        data.numspritelumps,
+    ] {
+        h.add(value as i64);
+    }
+    for list in [&data.spritewidth, &data.spriteoffset, &data.spritetopoffset] {
+        for value in list {
+            h.add(value.0 as i64);
+        }
+    }
+
+    h.0
+}
+
+#[test]
+fn render_data_loads_as_in_the_c_game() {
+    let Some(wad) = shareware_wad() else { return };
+    let data = RenderData::new(&wad).unwrap();
+
+    assert_eq!(data.textures.len(), 125);
+    assert_eq!(data.numflats, 56);
+    assert_eq!(data.numspritelumps, 483);
+    assert_eq!(data.colormaps.len(), 34 * 256);
+    assert_eq!(render_data_hash(&data), 0xfd32f6d8);
+}
+
+/// Where patches overlap in a texture its columns are built from them.
+/// The pixels of all 79 such textures match the ones the C game builds.
+#[test]
+fn composites_build_as_in_the_c_game() {
+    let Some(wad) = shareware_wad() else { return };
+    let mut data = RenderData::new(&wad).unwrap();
+
+    let mut h = Hash(2166136261);
+    let mut count = 0;
+    for tex in 0..data.textures.len() {
+        let size = data.textures[tex].compositesize as usize;
+        if size == 0 {
+            continue;
+        }
+        let pixels = data.composite(&wad, tex as i32);
+        let one = pixels[..size]
+            .iter()
+            .fold(2166136261u32, |h, &b| (h ^ b as u32).wrapping_mul(16777619));
+        h.add(tex as i64);
+        h.add(size as i64);
+        h.add(one as i64);
+        count += 1;
+    }
+
+    assert_eq!(count, 79);
+    assert_eq!(h.0, 0xf44806e7);
 }

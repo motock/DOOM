@@ -15,14 +15,24 @@
 //!   tables (`tables.c`)
 //! - [`random`]: the random number table (`m_random.c`)
 //! - [`bbox`]: bounding boxes (`m_bbox.c`)
+//! - [`info`]: the tables of states and kinds of things (`info.c`)
 //! - [`wad`]: reading WAD files (`w_wad.c`)
+//! - [`rdata`]: wall textures, flats and light tables (`r_data.c`)
 //! - [`level`]: loading a map (`p_setup.c`)
+//! - [`play`]: the play simulation, so far setting up a level and
+//!   spawning its things (`p_setup.c`, `p_mobj.c`)
+//! - [`render`]: drawing the view (`r_main.c`, `r_bsp.c`, `r_segs.c`,
+//!   `r_plane.c`, `r_draw.c`)
 
 pub mod angle;
 pub mod bbox;
 pub mod fixed;
+pub mod info;
 pub mod level;
+pub mod play;
 pub mod random;
+pub mod rdata;
+pub mod render;
 pub mod tables;
 pub mod wad;
 
