@@ -1,0 +1,181 @@
+//! Plays a demo through the game around the levels, with a level
+//! change and deaths in it, and compares every tic with the C game.
+//!
+//! linuxdoom-1.10 played DEMO1 under a debugger with `-trace` (see
+//! `tests/demo.rs`). At tic 300 it was made to leave the level
+//! (`G_ExitLevel`), at tic 400 the intermission was ended
+//! (`G_WorldDone`), and at tic 700 the player was killed
+//! (`P_DamageMobj`). The demo's keys go on all the while: they walk the
+//! player through the next map, E1M6, with what was carried over from
+//! E1M5, and each time the player dies and the use key comes, the map
+//! starts again. The random numbers run on through all of it.
+//!
+//! `tests/demos/flow1.txt` holds the first three lines of the trace
+//! after each start of a level, and the last line.
+//!
+//! Needs the shareware `doom1.wad`; see `tests/shareware.rs`.
+
+mod common;
+
+use common::shareware_wad;
+use rustdoom::game::{Game, GameAction, GameState};
+use rustdoom::play::player::TicCmd;
+use rustdoom::play::GameMode;
+use rustdoom::rdata::{Pictures, RenderData};
+
+/// The number of lines in the C game's trace, and FNV-1a of it as
+/// text.
+const LINES: usize = 4926;
+const HASH: u32 = 0x2055702e;
+
+#[test]
+fn a_demo_plays_through_level_changes_as_in_the_c_game() {
+    let Some(wad) = shareware_wad() else { return };
+    let data = RenderData::new(&wad).unwrap();
+    let pictures = Pictures {
+        wad: &wad,
+        data: &data,
+    };
+
+    let mut game = Game::new(GameMode::Shareware);
+    game.singledemo = true;
+    game.defered_play_demo(wad.lump_by_name("DEMO1").unwrap().to_vec());
+
+    let idle = [TicCmd::default(); 4];
+    let mut ours = Vec::new();
+    let mut maps = Vec::new();
+    while !game.quit {
+        match game.gametic {
+            300 => game.exit_level(),
+            400 => {
+                assert_eq!(game.state, GameState::Intermission);
+                assert_eq!(game.wminfo.last, 4);
+                assert_eq!(game.wminfo.next, 5);
+                assert_eq!(game.wminfo.partime, 35 * 165);
+                assert_eq!(game.wminfo.plyr[0].stime, 300);
+                game.world_done();
+            }
+            700 => {
+                let world = game.world.as_mut().unwrap();
+                let body = world.players[0].mo.unwrap();
+                world.damage_mobj(body, None, None, 10000);
+            }
+            _ => {}
+        }
+
+        let gametic = game.gametic;
+        game.ticker(&wad, &pictures, &idle).unwrap();
+
+        // The C game writes its line after the tic of a level, and
+        // not for the tic in which the demo is found to have ended.
+        if game.state == GameState::Level && game.demoplayback {
+            let world = game.world.as_ref().unwrap();
+            if world.leveltime == 1 {
+                maps.push((gametic, game.map));
+            }
+            ours.push(world.trace_line(gametic));
+        }
+    }
+
+    assert_eq!(game.action, GameAction::Nothing);
+    assert_eq!(game.unported, [] as [&str; 0]);
+    assert_eq!(
+        maps,
+        [
+            (0, 5),
+            (400, 6),
+            (730, 6),
+            (2032, 6),
+            (2958, 6),
+            (4020, 6),
+            (4392, 6)
+        ]
+    );
+
+    if let Ok(path) = std::env::var("RUSTDOOM_TRACE_OUT") {
+        std::fs::write(path, ours.join("\n") + "\n").unwrap();
+    }
+
+    // The lines after each start of a level, and the last.
+    let mut theirs = include_str!("demos/flow1.txt").lines();
+    for (i, line) in ours.iter().enumerate() {
+        let leveltime: i32 = line.split(' ').nth(1).unwrap().parse().unwrap();
+        if leveltime <= 3 {
+            assert_eq!(Some(line.as_str()), theirs.next(), "line {i}");
+        }
+    }
+    assert_eq!(ours.last().map(String::as_str), theirs.next(), "last line");
+
+    // The whole of it.
+    assert_eq!(ours.len(), LINES);
+    let mut hash: u32 = 2166136261;
+    for line in &ours {
+        for byte in line.bytes().chain([b'\n']) {
+            hash = (hash ^ byte as u32).wrapping_mul(16777619);
+        }
+    }
+    assert_eq!(hash, HASH, "hash of the whole trace");
+}
+
+/// A game played from keys is recorded as a demo, and the demo plays
+/// back to the same end.
+#[test]
+fn a_recorded_demo_plays_back_the_same() {
+    use rustdoom::game::{Event, KEY_LEFTARROW, KEY_RCTRL, KEY_UPARROW};
+    use rustdoom::play::Skill;
+
+    let Some(wad) = shareware_wad() else { return };
+    let data = RenderData::new(&wad).unwrap();
+    let pictures = Pictures {
+        wad: &wad,
+        data: &data,
+    };
+    let idle = [TicCmd::default(); 4];
+
+    // Walk, turn and shoot through E1M1 for 300 tics, then press q.
+    let mut game = Game::new(GameMode::Shareware);
+    game.init_new(&wad, &pictures, Skill::Hard, 1, 1).unwrap();
+    game.record_demo(0x20000);
+
+    let mut played = Vec::new();
+    while !game.quit {
+        match game.gametic {
+            5 => _ = game.responder(Event::KeyDown(KEY_UPARROW)),
+            40 => _ = game.responder(Event::KeyDown(KEY_LEFTARROW)),
+            70 => _ = game.responder(Event::KeyUp(KEY_LEFTARROW)),
+            90 => _ = game.responder(Event::KeyDown(KEY_RCTRL)),
+            200 => _ = game.responder(Event::KeyUp(KEY_UPARROW)),
+            300 => _ = game.responder(Event::KeyDown(b'q' as usize)),
+            _ => {}
+        }
+
+        let mut cmds = idle;
+        cmds[0] = game.build_ticcmd();
+        let gametic = game.gametic;
+        game.ticker(&wad, &pictures, &cmds).unwrap();
+        if !game.quit {
+            played.push(game.world.as_ref().unwrap().trace_line(gametic));
+        }
+    }
+
+    let demo = game.recorded.take().unwrap();
+    assert_eq!(demo.len(), 13 + 4 * 300 + 1);
+    assert_eq!(played.len(), 300);
+    // The player went somewhere and the shots woke the map up.
+    assert_ne!(played[0].split(' ').nth(5), played[299].split(' ').nth(5));
+
+    let mut game = Game::new(GameMode::Shareware);
+    game.singledemo = true;
+    game.defered_play_demo(demo);
+
+    let mut replayed = Vec::new();
+    while !game.quit {
+        let gametic = game.gametic;
+        game.ticker(&wad, &pictures, &idle).unwrap();
+        if game.demoplayback {
+            replayed.push(game.world.as_ref().unwrap().trace_line(gametic));
+        }
+    }
+
+    assert_eq!(played, replayed);
+}

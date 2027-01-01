@@ -179,9 +179,10 @@ impl World {
             }
 
             let st = &STATES[state];
+            let tics = self.state_tics(state);
             let m = self.thinkers.mobj_mut(mobj);
             m.state = state;
-            m.tics = st.tics;
+            m.tics = tics;
             m.sprite = st.sprite;
             m.frame = st.frame;
 
@@ -742,11 +743,12 @@ impl World {
             an += Angle(((self.rng.p_random() - self.rng.p_random()) << 20) as u32);
         }
 
+        let speed_of_kind = self.speed_of(kind);
         let t = self.thinkers.mobj_mut(th);
         // where it came from
         t.target = Some(source);
         t.angle = an;
-        let speed = t.info().speed;
+        let speed = speed_of_kind;
         t.momx = Fixed(speed).mul(fine_cosine(an.fine()));
         t.momy = Fixed(speed).mul(fine_sine(an.fine()));
 

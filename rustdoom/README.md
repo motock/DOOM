@@ -28,6 +28,7 @@ Done, each checked against the C code:
 | `play` (specials and pickups) | `p_spec.c`, `p_lights.c`, `p_doors.c`, `p_plats.c`, `p_floor.c`, `p_ceilng.c`, `p_switch.c`, `p_telept.c`, `p_inter.c` | the demo traces (see the last row) |
 | `play` (monsters and weapons) | `p_enemy.c`, `p_sight.c`, `p_pspr.c`, shooting in `p_map.c`, missiles in `p_mobj.c` | the three shareware demos play to the end exactly as in the C game: all 10,996 tics match its traces in random index, every thing, and the player |
 | `render::things` | `r_things.c`, the shadow and recolored columns of `r_draw.c` | 381 pictures of three maps with all their things and the weapon are the same, pixel for pixel, as the C game draws, among them views lit by a gun flash, through the light goggles, while invulnerable and while invisible |
+| `game` | `g_game.c` less saved games | DEMO1 played through a forced level change and five deaths writes the same trace as the C game at every tic: players carry over, maps restart, random numbers run on; a game recorded from keys plays back the same |
 | `render` | `r_main.c`, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_draw.c`, `r_sky.c` | 240 views of three maps are pixel for pixel what the C game draws |
 
 The renderer draws walls, floors, ceilings, the sky, see-through
@@ -43,8 +44,14 @@ level ends or a player dies and comes back, the messages of pickups,
 and sounds. Code the demos do not reach (crushers, stairs, teleporters,
 some weapons) is ported but not yet checked against the C game.
 
-Still to come, in order: the game around the levels (`g_game.c`: level
-changes, saving), menus, status bar, sound and the SDL2 layer. Low
+The game around the levels (`game`) starts games, goes from level to
+level, brings dead players back, plays and records demos, and turns
+keys, mouse and joystick into the commands of a tic. It waits at the
+intermission and the finale until told they are over, as those
+screens are not written yet.
+
+Still to come, in order: saved games (`p_saveg.c`), the intermission
+and finale, menus, status bar, the map, sound and the SDL2 layer. Low
 detail mode and the animated wall and floor pictures are also missing
 from the renderer.
 
