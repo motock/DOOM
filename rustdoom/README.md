@@ -27,6 +27,7 @@ Done, each checked against the C code:
 | `play` (movement and collision) | `p_map.c`, `p_maputl.c`, `p_mobj.c`, `p_user.c`, `p_tick.c`, `p_pspr.c` | the demo traces (see the last `play` row) |
 | `play` (specials and pickups) | `p_spec.c`, `p_lights.c`, `p_doors.c`, `p_plats.c`, `p_floor.c`, `p_ceilng.c`, `p_switch.c`, `p_telept.c`, `p_inter.c` | the demo traces (see the last row) |
 | `play` (monsters and weapons) | `p_enemy.c`, `p_sight.c`, `p_pspr.c`, shooting in `p_map.c`, missiles in `p_mobj.c` | the three shareware demos play to the end exactly as in the C game: all 10,996 tics match its traces in random index, every thing, and the player |
+| `play` (what the demos do not reach) | the same files | demos written by a program (`tests/scenario_*.rs`), some on maps with a line or a thing changed: every tic is the C game's |
 | `render::things` | `r_things.c`, the shadow and recolored columns of `r_draw.c` | 381 pictures of three maps with all their things and the weapon are the same, pixel for pixel, as the C game draws, among them views lit by a gun flash, through the light goggles, while invulnerable and while invisible |
 | `game` | `g_game.c` | DEMO1 played through a forced level change and five deaths writes the same trace as the C game at every tic: players carry over, maps restart, random numbers run on; a game recorded from keys plays back the same |
 | `play::saveg` | `p_saveg.c` | DEMO3 with the game saved and loaded at tic 1000 writes the same trace as the C game doing the same; the C game loads the file written here, and this loads the C game's, to the same trace |
@@ -54,8 +55,7 @@ it: the monsters that only DOOM II has (their actions are noted when
 wanted, see `play/todo.rs`).
 
 Code the demos do not reach is ported but not yet checked against the
-C game: crushers, stairs, teleporters, rockets and the chainsaw, among
-others.
+C game: crushers, stairs, teleporters and rockets, among others.
 
 The game around the levels (`game`) starts games, goes from level to
 level, brings dead players back, plays and records demos, and turns
