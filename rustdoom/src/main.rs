@@ -11,6 +11,8 @@ use std::process::ExitCode;
 use rustdoom::angle::Angle;
 use rustdoom::fixed::Fixed;
 use rustdoom::level::Level;
+use rustdoom::play::demo::Demo;
+use rustdoom::play::{GameMode, World};
 use rustdoom::rdata::{Pictures, RenderData};
 use rustdoom::render::{point_in_subsector, Renderer, View, SCREENHEIGHT, SCREENWIDTH};
 use rustdoom::wad::{lump_name_str, Wad, WadError};
@@ -19,6 +21,7 @@ fn usage() -> ExitCode {
     eprintln!("usage: rustdoom lumps <file.wad>");
     eprintln!("       rustdoom map <file.wad> <map name, such as E1M1>");
     eprintln!("       rustdoom shot <file.wad> <map name> <picture.ppm>");
+    eprintln!("       rustdoom trace <file.wad> <demo lump, such as DEMO1>");
     ExitCode::from(2)
 }
 
@@ -69,6 +72,38 @@ fn map(path: &str, name: &str) -> Result<(), WadError> {
 
 /// Draws the view from where the first player starts, and writes it as
 /// a PPM picture in the game's colors.
+/// Plays a demo and writes the state after each tic, in the format of
+/// the C game's `-trace`.
+fn trace(path: &str, name: &str) -> Result<(), WadError> {
+    let mut wad = Wad::new();
+    wad.add_file(path)?;
+    let data = RenderData::new(&wad)?;
+    let pictures = Pictures {
+        wad: &wad,
+        data: &data,
+    };
+
+    // The registered and the retail game have a map the shareware
+    // game lacks.
+    let mode = if wad.check_num_for_name("E2M1").is_some() {
+        GameMode::Registered
+    } else {
+        GameMode::Shareware
+    };
+    let demo = Demo::parse(wad.lump_by_name(name)?, mode).map_err(WadError::BadLump)?;
+    let mut world = World::new(&wad, &pictures, demo.settings.clone())?;
+
+    for (gametic, cmds) in demo.tics.iter().enumerate() {
+        world.run_demo_tic(cmds);
+        println!("{}", world.trace_line(gametic as i32));
+    }
+
+    for (what, leveltime) in &world.unported {
+        eprintln!("not written yet: {what}, first wanted at tic {leveltime}");
+    }
+    Ok(())
+}
+
 fn shot(path: &str, name: &str, out: &str) -> Result<(), WadError> {
     let mut wad = Wad::new();
     wad.add_file(path)?;
@@ -121,6 +156,7 @@ fn main() -> ExitCode {
         ["lumps", path] => lumps(path),
         ["map", path, name] => map(path, name),
         ["shot", path, name, out] => shot(path, name, out),
+        ["trace", path, name] => trace(path, name),
         _ => return usage(),
     };
 
