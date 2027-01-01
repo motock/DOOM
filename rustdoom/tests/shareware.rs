@@ -9,54 +9,11 @@
 //! `DOOMWADDIR`, then in this directory and the one above, and pass
 //! with a note when it is not there.
 
-use std::path::PathBuf;
+mod common;
 
+use common::{shareware_wad, Hash};
 use rustdoom::level::{Level, SlopeType};
 use rustdoom::rdata::{Pictures, RenderData};
-use rustdoom::wad::Wad;
-
-fn shareware_wad() -> Option<Wad> {
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Ok(dir) = std::env::var("DOOMWADDIR") {
-        dirs.push(dir.into());
-    }
-    let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    dirs.push(here.clone());
-    dirs.push(here.join(".."));
-    dirs.push(here.join("../linuxdoom-1.10"));
-
-    for dir in dirs {
-        let path = dir.join("doom1.wad");
-        match std::fs::metadata(&path) {
-            Ok(meta) if meta.len() == 4196020 => {
-                let mut wad = Wad::new();
-                wad.add_file(&path).expect("doom1.wad should load");
-                return Some(wad);
-            }
-            _ => continue,
-        }
-    }
-
-    eprintln!("doom1.wad v1.9 not found: set DOOMWADDIR to run this test");
-    None
-}
-
-/// 32 bit FNV-1a over 32 bit values, low byte first.
-struct Hash(u32);
-
-impl Hash {
-    fn add(&mut self, value: i64) {
-        let mut value = value as u32;
-        for _ in 0..4 {
-            self.0 = (self.0 ^ (value & 0xff)).wrapping_mul(16777619);
-            value >>= 8;
-        }
-    }
-
-    fn index(&mut self, value: Option<usize>) {
-        self.add(value.map_or(-1, |v| v as i64));
-    }
-}
 
 fn level_hash(level: &Level) -> u32 {
     let mut h = Hash(2166136261);

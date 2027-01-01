@@ -173,10 +173,36 @@ impl RenderData {
         // Not ">= 0": a column from lump 0 is taken for a composite one,
         // as in the original. Lump 0 is never a patch.
         if lump > 0 {
-            return &wad.lump(lump as usize)[ofs..];
+            return wad.lump(lump as usize).get(ofs..).unwrap_or(&[]);
         }
 
-        &self.composite(wad, tex)[ofs..]
+        self.composite(wad, tex).get(ofs..).unwrap_or(&[])
+    }
+
+    /// A column of a see-through texture as the list of posts it is
+    /// stored as in its patch: three bytes before where `get_column`
+    /// points.
+    ///
+    /// Only a column that comes from a single patch has posts. For a
+    /// composite column the original reads whatever lies before the
+    /// column as if it were posts. Here that is the same for all
+    /// columns but the first, which gives `None`.
+    pub fn get_masked_column<'a>(
+        &'a mut self,
+        wad: &'a Wad,
+        tex: i32,
+        col: i32,
+    ) -> Option<&'a [u8]> {
+        let texture = &self.textures[tex as usize];
+        let col = (col & texture.widthmask) as usize;
+        let lump = texture.columnlump[col];
+        let start = (texture.columnofs[col] as usize).checked_sub(3)?;
+
+        if lump > 0 {
+            return wad.lump(lump as usize).get(start..);
+        }
+
+        self.composite(wad, tex).get(start..)
     }
 
     /// The columns of a texture where patches overlap, built on first

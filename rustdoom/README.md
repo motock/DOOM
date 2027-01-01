@@ -22,10 +22,15 @@ Done, each checked against the C code:
 | `wad` | `w_wad.c` | reads the shareware WAD's 1264 lumps |
 | `rdata` | `r_data.c` | texture tables and the pixels of all 79 composited textures hash the same as in the running C game |
 | `level` | `p_setup.c` | three maps hash the same as the structures in the running C game |
+| `render` | `r_main.c`, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_draw.c`, `r_sky.c` | 240 views of three maps are pixel for pixel what the C game draws |
 
-Still to come, in order: the renderer, the play
-simulation (checked against the demo traces), then menus, status bar,
-sound and the SDL2 layer.
+The renderer draws walls, floors, ceilings, the sky and see-through
+walls. It does not draw things or the weapon yet, which need the play
+simulation, and has no low detail mode.
+
+Still to come, in order: the play simulation (checked against the demo
+traces), things in the renderer, then menus, status bar, sound and the
+SDL2 layer.
 
 ## Building and testing
 
@@ -42,6 +47,9 @@ There is a small tool for looking into WAD files:
 
     cargo run -- lumps doom1.wad
     cargo run -- map doom1.wad E1M1
+    cargo run -- shot doom1.wad E1M1 e1m1.ppm
+
+The last draws the view from the player's start into a picture file.
 
 ## Conventions
 
