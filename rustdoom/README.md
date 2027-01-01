@@ -54,8 +54,10 @@ teleporters, pickups, damage and dying are all in. Still missing from
 it: the monsters that only DOOM II has (their actions are noted when
 wanted, see `play/todo.rs`).
 
-Code the demos do not reach is ported but not yet checked against the
-C game: crushers, among others.
+Code the demos do not reach is checked with scenarios (see the table)
+for the chainsaw, rockets, stairs, teleporters and crushers. What no
+demo or scenario uses, such as the plasma gun and the BFG, which the
+shareware game does not have, is ported but not yet checked.
 
 The game around the levels (`game`) starts games, goes from level to
 level, brings dead players back, plays and records demos, and turns
