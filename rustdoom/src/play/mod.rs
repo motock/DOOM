@@ -27,6 +27,7 @@ pub mod thinker;
 mod tick;
 mod todo;
 pub mod user;
+mod view;
 
 use crate::angle::{Angle, ANG45};
 use crate::fixed::Fixed;
