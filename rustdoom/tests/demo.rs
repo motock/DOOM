@@ -8,11 +8,9 @@
 //! armor and counts.
 //!
 //! The simulation is not complete, so a demo agrees only until
-//! something happens that is not written yet: a monster sees the
-//! player, a door opens, an item is picked up. The numbers below are
-//! how many tics agree now; they may only go up. The random index is
-//! left out until the flickering lights are written, which use it from
-//! the first tic.
+//! something happens that is not written yet: in all three, a monster
+//! sees the player. The numbers below are how many tics agree now;
+//! they may only go up.
 //!
 //! Needs the shareware `doom1.wad`; see `tests/shareware.rs`.
 
@@ -29,7 +27,8 @@ struct Expected {
     /// The map and the number of tics in the whole demo.
     map: i32,
     tics: usize,
-    /// How many tics every thing in the level agrees for.
+    /// How many tics the random index and every thing in the level
+    /// agree for.
     things_agree: usize,
     /// How many tics the player's position, angle and momentum agree
     /// for.
@@ -50,17 +49,17 @@ const EXPECTED: [Expected; 3] = [
         trace: include_str!("demos/demo2.txt"),
         map: 3,
         tics: 3836,
-        things_agree: 39,
-        player_agrees: 86,
+        things_agree: 59,
+        player_agrees: 181,
     },
     Expected {
         lump: "DEMO3",
         trace: include_str!("demos/demo3.txt"),
         map: 7,
         tics: 2134,
-        // An item is picked up in the first tic.
-        things_agree: 0,
-        player_agrees: 105,
+        things_agree: 76,
+        // All of the saved lines; the whole trace agrees for 205.
+        player_agrees: 200,
     },
 ];
 
@@ -110,8 +109,8 @@ fn demos_start_as_in_the_c_game() {
             expected.lump
         );
 
-        // number of things and their hash
-        let things = agree(&ours, &theirs, 3..5);
+        // random index, number of things and their hash
+        let things = agree(&ours, &theirs, 2..5);
         // x, y, z, angle, momx, momy, momz
         let player = agree(&ours, &theirs, 5..12);
         eprintln!(

@@ -84,6 +84,9 @@ pub struct Sector {
     pub blockbox: [i32; 4],
     /// The lines that have this sector on either side.
     pub lines: Vec<usize>,
+    /// The thinker moving this sector's floor or ceiling, if one is:
+    /// a slot in the list of thinkers of the game being played.
+    pub specialdata: Option<usize>,
 }
 
 /// One side of a line: what the wall looks like.
@@ -324,6 +327,7 @@ fn load_sectors(data: &[u8], pictures: &impl PictureLookup) -> Result<Vec<Sector
                 },
                 blockbox: [0; 4],
                 lines: Vec::new(),
+                specialdata: None,
             })
         })
         .collect()

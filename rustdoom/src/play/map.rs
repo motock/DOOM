@@ -99,6 +99,10 @@ pub struct MoveState {
     earlyout: bool,
 
     usething: ThinkerId,
+
+    // P_ChangeSector
+    crushchange: bool,
+    nofit: bool,
 }
 
 /// `P_AproxDistance`: gives an estimation of distance (not exact).
@@ -724,6 +728,189 @@ impl World {
         }
 
         t.ceilingz - t.floorz >= t.height
+    }
+
+    /// `PIT_StompThing`
+    fn pit_stomp_thing(&mut self, thing: ThinkerId) -> bool {
+        let tmthing = self.mv.tmthing;
+        let t = self.mo(thing);
+
+        if t.flags & MF_SHOOTABLE == 0 {
+            return true;
+        }
+
+        let blockdist = t.radius + self.mo(tmthing).radius;
+
+        if (t.x - self.mv.tmx).abs() >= blockdist || (t.y - self.mv.tmy).abs() >= blockdist {
+            // didn't hit it
+            return true;
+        }
+
+        // don't clip against self
+        if thing == tmthing {
+            return true;
+        }
+
+        // monsters don't stomp things except on boss level
+        if self.mo(tmthing).player.is_none() && self.settings.map != 30 {
+            return false;
+        }
+
+        self.damage_mobj(thing, Some(tmthing), Some(tmthing), 10000);
+
+        true
+    }
+
+    /// `P_TeleportMove`
+    pub fn teleport_move(&mut self, thing: ThinkerId, x: Fixed, y: Fixed) -> bool {
+        // kill anything occupying the position
+        let (flags, radius) = {
+            let t = self.mo(thing);
+            (t.flags, t.radius)
+        };
+
+        self.mv.tmthing = thing;
+        self.mv.tmflags = flags;
+
+        self.mv.tmx = x;
+        self.mv.tmy = y;
+
+        self.mv.tmbbox[BOXTOP] = y + radius;
+        self.mv.tmbbox[BOXBOTTOM] = y - radius;
+        self.mv.tmbbox[BOXRIGHT] = x + radius;
+        self.mv.tmbbox[BOXLEFT] = x - radius;
+
+        let newsubsec = point_in_subsector(&self.level, x, y);
+        self.mv.ceilingline = None;
+
+        // The base floor/ceiling is from the subsector
+        // that contains the point.
+        // Any contacted lines the step closer together
+        // will adjust them.
+        let sector = &self.level.sectors[self.level.subsectors[newsubsec].sector];
+        self.mv.tmfloorz = sector.floorheight;
+        self.mv.tmdropoffz = sector.floorheight;
+        self.mv.tmceilingz = sector.ceilingheight;
+
+        self.validcount += 1;
+        self.mv.spechit.clear();
+
+        // stomp on any things contacted
+        let (orgx, orgy) = (self.level.blockmap.orgx, self.level.blockmap.orgy);
+        let tmbbox = self.mv.tmbbox;
+        let xl = (tmbbox[BOXLEFT] - orgx - MAXRADIUS).0 >> MAPBLOCKSHIFT;
+        let xh = (tmbbox[BOXRIGHT] - orgx + MAXRADIUS).0 >> MAPBLOCKSHIFT;
+        let yl = (tmbbox[BOXBOTTOM] - orgy - MAXRADIUS).0 >> MAPBLOCKSHIFT;
+        let yh = (tmbbox[BOXTOP] - orgy + MAXRADIUS).0 >> MAPBLOCKSHIFT;
+
+        for bx in xl..=xh {
+            for by in yl..=yh {
+                if !self.block_things_iterator(bx, by, World::pit_stomp_thing) {
+                    return false;
+                }
+            }
+        }
+
+        // the move is ok,
+        // so link the thing into its new position
+        self.unset_thing_position(thing);
+
+        let (tmfloorz, tmceilingz) = (self.mv.tmfloorz, self.mv.tmceilingz);
+        let t = self.mo_mut(thing);
+        t.floorz = tmfloorz;
+        t.ceilingz = tmceilingz;
+        t.x = x;
+        t.y = y;
+
+        self.set_thing_position(thing);
+
+        true
+    }
+
+    //
+    // SECTOR HEIGHT CHANGING
+    // After modifying a sectors floor or ceiling height,
+    // call this routine to adjust the positions
+    // of all things that touch the sector.
+    //
+    // If anything doesn't fit anymore, true will be returned.
+    // If crunch is true, they will take damage
+    //  as they are being crushed.
+    // If Crunch is false, you should set the sector height back
+    //  the way it was and call P_ChangeSector again
+    //  to undo the changes.
+    //
+
+    /// `PIT_ChangeSector`
+    fn pit_change_sector(&mut self, thing: ThinkerId) -> bool {
+        if self.thing_height_clip(thing) {
+            // keep checking
+            return true;
+        }
+
+        // crunch bodies to giblets
+        if self.mo(thing).health <= 0 {
+            self.set_mobj_state(thing, S_GIBS);
+
+            let t = self.mo_mut(thing);
+            t.flags &= !MF_SOLID;
+            t.height = Fixed::ZERO;
+            t.radius = Fixed::ZERO;
+
+            // keep checking
+            return true;
+        }
+
+        // crunch dropped items
+        if self.mo(thing).flags & MF_DROPPED != 0 {
+            self.remove_mobj(thing);
+
+            // keep checking
+            return true;
+        }
+
+        if self.mo(thing).flags & MF_SHOOTABLE == 0 {
+            // assume it is bloody gibs or something
+            return true;
+        }
+
+        self.mv.nofit = true;
+
+        if self.mv.crushchange && self.leveltime & 3 == 0 {
+            self.damage_mobj(thing, None, None, 10);
+
+            // spray blood in a random direction
+            let (x, y, z) = {
+                let t = self.mo(thing);
+                (t.x, t.y, t.z + Fixed(t.height.0 / 2))
+            };
+            let mo = self.spawn_mobj(x, y, z, MT_BLOOD);
+
+            let momx = Fixed((self.rng.p_random() - self.rng.p_random()) << 12);
+            let momy = Fixed((self.rng.p_random() - self.rng.p_random()) << 12);
+            let m = self.mo_mut(mo);
+            m.momx = momx;
+            m.momy = momy;
+        }
+
+        // keep checking (crush other things)
+        true
+    }
+
+    /// `P_ChangeSector`
+    pub fn change_sector(&mut self, sector: usize, crunch: bool) -> bool {
+        self.mv.nofit = false;
+        self.mv.crushchange = crunch;
+
+        // re-check heights for all things near the moving sector
+        let blockbox = self.level.sectors[sector].blockbox;
+        for x in blockbox[BOXLEFT]..=blockbox[BOXRIGHT] {
+            for y in blockbox[BOXBOTTOM]..=blockbox[BOXTOP] {
+                self.block_things_iterator(x, y, World::pit_change_sector);
+            }
+        }
+
+        self.mv.nofit
     }
 
     //

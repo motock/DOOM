@@ -18,6 +18,14 @@ impl World {
 
             match self.thinkers.get(id) {
                 Some(Think::Mobj(_)) => self.mobj_thinker(id),
+                Some(&Think::FireFlicker(flick)) => self.t_fire_flicker(id, flick),
+                Some(&Think::LightFlash(flash)) => self.t_light_flash(id, flash),
+                Some(&Think::Strobe(flash)) => self.t_strobe_flash(id, flash),
+                Some(&Think::Glow(glow)) => self.t_glow(id, glow),
+                Some(&Think::Door(door)) => self.t_vertical_door(id, door),
+                Some(&Think::Plat(plat)) => self.t_plat_raise(id, plat),
+                Some(&Think::Floor(floor)) => self.t_move_floor(id, floor),
+                Some(&Think::Ceiling(ceiling)) => self.t_move_ceiling(id, ceiling),
                 None => {}
             }
 

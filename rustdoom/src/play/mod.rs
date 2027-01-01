@@ -7,11 +7,20 @@
 //! things move and fall and collide, and weapons are raised, lowered
 //! and changed. What is still missing is listed in `todo.rs`.
 
+pub mod ceiling;
 pub mod demo;
+pub mod doors;
+pub mod floor;
+mod inter;
+pub mod lights;
 pub mod map;
 pub mod mobj;
+pub mod plats;
 pub mod player;
 mod pspr;
+pub mod spec;
+pub mod switch;
+mod telept;
 pub mod thinker;
 mod tick;
 mod todo;
@@ -139,6 +148,21 @@ pub struct World {
     pub iquehead: usize,
     pub iquetail: usize,
 
+    /// The heights of the textures, for floors that rise by one.
+    pub textureheight: Vec<Fixed>,
+    /// The textures of switches, off and on in turn.
+    pub switchlist: Vec<i16>,
+    /// Switches waiting to pop back out.
+    pub buttonlist: [switch::Button; switch::MAXBUTTONS],
+    /// The lines whose walls scroll.
+    pub linespeciallist: Vec<usize>,
+    /// The lifts and the ceilings in motion, which a line can stop
+    /// and start again.
+    pub activeplats: [Option<ThinkerId>; plats::MAXPLATS],
+    pub activeceilings: [Option<ThinkerId>; ceiling::MAXCEILINGS],
+    /// Set when the level has been left.
+    pub exit: Option<spec::Exit>,
+
     /// What the game wanted that is not written yet, with the level
     /// time it was first wanted at.
     pub unported: Vec<(&'static str, i32)>,
@@ -157,8 +181,7 @@ impl World {
     /// over, every player is born again, and the map is loaded and
     /// filled with its things.
     ///
-    /// Not done yet: the specials of the map (`P_SpawnSpecials`) and
-    /// deathmatch starts.
+    /// Not done yet: deathmatch starts.
     pub fn new(
         wad: &Wad,
         pictures: &impl PictureLookup,
@@ -203,6 +226,13 @@ impl World {
             itemrespawntime: vec![0; ITEMQUESIZE],
             iquehead: 0,
             iquetail: 0,
+            textureheight: pictures.texture_heights(),
+            switchlist: switch::init_switch_list(pictures, settings.mode)?,
+            buttonlist: Default::default(),
+            linespeciallist: Vec::new(),
+            activeplats: [None; plats::MAXPLATS],
+            activeceilings: [None; ceiling::MAXCEILINGS],
+            exit: None,
             unported: Vec::new(),
             leveltime: 0,
             totalkills: 0,
@@ -226,6 +256,9 @@ impl World {
         if settings.deathmatch != 0 {
             todo!("deathmatch starts");
         }
+
+        // set up world state
+        world.spawn_specials();
 
         Ok(world)
     }
