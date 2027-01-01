@@ -37,10 +37,13 @@ impl Demo {
         for (i, ingame) in playeringame.iter_mut().enumerate() {
             *ingame = lump[9 + i] != 0;
         }
-        let players = playeringame.iter().filter(|&&ingame| ingame).count();
-        if players == 0 {
-            return Err("demo has no players".to_string());
+        let consoleplayer = lump[8] as usize;
+        if !playeringame.get(consoleplayer).copied().unwrap_or(false) {
+            return Err(format!(
+                "demo is seen by player {consoleplayer}, who is not in it"
+            ));
         }
+        let players = playeringame.iter().filter(|&&ingame| ingame).count();
 
         let settings = GameSettings {
             mode,
@@ -52,7 +55,7 @@ impl Demo {
             respawnparm: lump[5] != 0,
             fastparm: lump[6] != 0,
             nomonsters: lump[7] != 0,
-            consoleplayer: lump[8] as usize,
+            consoleplayer,
             playeringame,
         };
 

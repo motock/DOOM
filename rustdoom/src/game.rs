@@ -1661,13 +1661,20 @@ impl Game {
             return Ok(());
         };
 
+        // The player who is looked through has to be in the game.
+        // (The original follows a null pointer.)
+        let consoleplayer = header[8] as usize;
+        if consoleplayer >= MAXPLAYERS || header[9 + consoleplayer] == 0 {
+            return Ok(());
+        }
+
         let episode = header[2] as i32;
         let map = header[3] as i32;
         self.deathmatch = header[4] as i32;
         self.respawnparm = header[5] != 0;
         self.fastparm = header[6] != 0;
         self.nomonsters = header[7] != 0;
-        self.consoleplayer = (header[8] as usize).min(MAXPLAYERS - 1);
+        self.consoleplayer = consoleplayer;
 
         for i in 0..MAXPLAYERS {
             self.playeringame[i] = header[9 + i] != 0;
