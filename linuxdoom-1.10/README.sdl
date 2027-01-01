@@ -76,9 +76,26 @@ Command line options added by this port
   -nomouse          leave the mouse alone
   -nosound          no sound effects and no music
   -nomusic          no music
+  -trace <file>     write the game state of every tic to a file
 
 The window can also be resized freely. The picture keeps its 4:3
 shape.
+
+
+Checking another build or port against this one
+
+The game is deterministic: the same demo gives the same game, tic
+for tic. "-trace <file>" writes one line per tic with the position of
+the random number table, a hash over every map object, and each
+player's position, momentum, health, armor and counts. The exact
+columns are described at G_TraceTic in g_game.c.
+
+  build/doom -timedemo demo1 -trace demo1.txt
+
+plays the first demo in the WAD as fast as it can and exits. Two
+builds that behave the same write identical files, so a difference
+shows the first tic at which they part. The shareware WAD has
+demo1, demo2 and demo3.
 
 
 What changed in the game code

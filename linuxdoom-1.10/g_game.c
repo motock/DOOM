@@ -614,6 +614,104 @@ boolean G_Responder (event_t* ev)
  
  
 //
+// G_TraceTic
+// With "-trace <file>", writes one line of game state for every tic
+//  played in a level. Two builds, or two implementations, that play
+//  the same demo must write the same file.
+//
+// The columns are: gametic, leveltime, the index into the random
+//  number table, the number of map objects and a hash over them,
+//  then for each player in the game: x y z angle momx momy momz
+//  health armor kills items secrets.
+// The hash is 32 bit FNV-1a over type, x, y, z, angle, momx, momy,
+//  momz, health, state number and tics of each map object, in
+//  thinker order, each taken as four bytes, low byte first.
+//
+static unsigned int G_TraceHash(unsigned int hash, unsigned int value)
+{
+    int		i;
+
+    for (i=0 ; i<4 ; i++)
+    {
+	hash ^= value & 0xff;
+	hash *= 16777619u;
+	value >>= 8;
+    }
+    return hash;
+}
+
+static void G_TraceTic (void)
+{
+    static FILE*	tracefile;
+    static boolean	checked;
+
+    extern int		prndindex;
+
+    thinker_t*		th;
+    mobj_t*		mo;
+    player_t*		p;
+    unsigned int	hash;
+    int			count;
+    int			i;
+
+    if (!checked)
+    {
+	checked = true;
+	i = M_CheckParm ("-trace");
+	if (i && i<myargc-1)
+	{
+	    tracefile = fopen (myargv[i+1], "w");
+	    if (!tracefile)
+		I_Error ("Could not write the trace file %s", myargv[i+1]);
+	}
+    }
+
+    if (!tracefile)
+	return;
+
+    hash = 2166136261u;
+    count = 0;
+    for (th = thinkercap.next ; th != &thinkercap ; th = th->next)
+    {
+	if (th->function.acp1 != (actionf_p1)P_MobjThinker)
+	    continue;
+
+	mo = (mobj_t *)th;
+	hash = G_TraceHash (hash, mo->type);
+	hash = G_TraceHash (hash, mo->x);
+	hash = G_TraceHash (hash, mo->y);
+	hash = G_TraceHash (hash, mo->z);
+	hash = G_TraceHash (hash, mo->angle);
+	hash = G_TraceHash (hash, mo->momx);
+	hash = G_TraceHash (hash, mo->momy);
+	hash = G_TraceHash (hash, mo->momz);
+	hash = G_TraceHash (hash, mo->health);
+	hash = G_TraceHash (hash, (unsigned int)(mo->state - states));
+	hash = G_TraceHash (hash, mo->tics);
+	count++;
+    }
+
+    fprintf (tracefile, "%d %d %d %d %08x",
+	     gametic, leveltime, prndindex, count, hash);
+
+    for (i=0 ; i<MAXPLAYERS ; i++)
+    {
+	if (!playeringame[i] || !players[i].mo)
+	    continue;
+
+	p = &players[i];
+	fprintf (tracefile, " %d %d %d %u %d %d %d %d %d %d %d %d",
+		 p->mo->x, p->mo->y, p->mo->z, p->mo->angle,
+		 p->mo->momx, p->mo->momy, p->mo->momz,
+		 p->health, p->armorpoints,
+		 p->killcount, p->itemcount, p->secretcount);
+    }
+
+    fputc ('\n', tracefile);
+}
+
+
+//
 // G_Ticker
 // Make ticcmd_ts for the players.
 //
@@ -743,6 +841,7 @@ void G_Ticker (void)
     { 
       case GS_LEVEL: 
 	P_Ticker (); 
+	G_TraceTic ();
 	ST_Ticker (); 
 	AM_Ticker (); 
 	HU_Ticker ();            
