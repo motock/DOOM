@@ -1,0 +1,92 @@
+README: SDL2 port
+-----------------
+
+This is the linuxdoom-1.10 source with the X11 video code and the
+Linux sound code replaced by SDL2, and with the fixes needed to run
+on 64-bit machines. It builds on macOS (Intel and Apple silicon) and
+on Linux.
+
+
+Building
+
+You need a C compiler, make, and SDL2 with its sdl2-config script.
+
+  macOS:          xcode-select --install
+                  brew install sdl2
+  Debian/Ubuntu:  apt-get install build-essential libsdl2-dev
+
+Then, in this directory:
+
+  make
+
+The game is written to build/doom.
+
+
+Running
+
+The game needs a DOOM data file (WAD), which is not part of this
+source. It looks for one of these names, in lower case:
+
+  doom1.wad     shareware
+  doom.wad      registered
+  doomu.wad     The Ultimate DOOM
+  doom2.wad     DOOM II
+  plutonia.wad, tnt.wad
+
+It looks in the directory named by the DOOMWADDIR environment
+variable, or in the current directory if that is not set:
+
+  DOOMWADDIR=/path/to/wads build/doom
+
+Settings are kept in ~/.doomrc. Savegames are written to the current
+directory.
+
+
+Controls
+
+  Arrow keys        move and turn
+  Ctrl              fire
+  Space             open doors, use switches
+  Shift             run
+  Alt (Option)      strafe
+  , and .           strafe left and right
+  1 - 7             choose a weapon
+  Tab               map
+  Escape            menu
+
+The mouse turns and moves the player and is captured by the window.
+Switch to another application to release it.
+
+
+Command line options added by this port
+
+  -1 -2 -3 -4       window size, as a multiple of 320x240 (default -3)
+  -fullscreen       use the whole screen
+  -nomouse          leave the mouse alone
+  -nosound          no sound effects
+
+The window can also be resized freely. The picture keeps its 4:3
+shape.
+
+
+What changed in the game code
+
+  - Code that kept pointers in 32-bit integers, or that assumed a
+    pointer is 4 bytes, now works with 8-byte pointers.
+  - The zone memory is 32 MB instead of 6 MB, as the game's
+    structures are larger with 8-byte pointers.
+  - Sound effects are mixed inside the game. The separate sound
+    server in ../sndserv is not used.
+  - Demos recorded with version 1.9, the ones in the released data
+    files, are accepted.
+  - The game sleeps while it waits for the next tic instead of
+    spinning.
+
+
+Known limits
+
+  - There is no music. The original Linux release had none either.
+  - Savegames hold raw memory structures. They are not compatible
+    with other DOOM ports or with a 32-bit build of this source.
+  - Network play still uses the original UDP code. It compiles, but
+    has not been tried.

@@ -1,17 +1,26 @@
 ################################################################
 #
-# $Id:$
+# DOOM, built against SDL2.
 #
-# $Log:$
+# Needs SDL2 and its sdl2-config script on the PATH:
+#   macOS:          brew install sdl2
+#   Debian/Ubuntu:  apt-get install libsdl2-dev
 #
-CC=  gcc  # gcc or g++
+################################################################
+CC ?= cc
+SDL_CONFIG ?= sdl2-config
 
-CFLAGS=-g -Wall -DNORMALUNIX -DLINUX # -DUSEASM 
-LDFLAGS=-L/usr/X11R6/lib
-LIBS=-lXext -lX11 -lnsl -lm
+# The code predates C99: it relies on signed overflow wrapping, on
+# plain char being signed, and on type punning through pointer casts.
+# CFLAGS can be replaced from the command line; the flags the code
+# depends on are kept apart so that they always apply.
+CFLAGS ?= -O2 -g
+DOOM_CFLAGS = -std=gnu99 -Wall -fwrapv -fsigned-char -fno-strict-aliasing \
+	-DNORMALUNIX $(shell $(SDL_CONFIG) --cflags)
+LIBS = $(shell $(SDL_CONFIG) --libs) -lm
 
 # subdirectory for objects
-O=linux
+O=build
 
 # not too sophisticated dependency
 OBJS=				\
@@ -77,19 +86,17 @@ OBJS=				\
 		$(O)/info.o				\
 		$(O)/sounds.o
 
-all:	 $(O)/linuxxdoom
+all:	 $(O)/doom
 
 clean:
-	rm -f *.o *~ *.flc
-	rm -f linux/*
+	rm -rf $(O)
 
-$(O)/linuxxdoom:	$(OBJS) $(O)/i_main.o
-	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(O)/i_main.o \
-	-o $(O)/linuxxdoom $(LIBS)
+$(O)/doom:	$(OBJS) $(O)/i_main.o
+	$(CC) $(CFLAGS) $(DOOM_CFLAGS) $(LDFLAGS) $(OBJS) $(O)/i_main.o \
+	-o $(O)/doom $(LIBS)
 
 $(O)/%.o:	%.c
-	$(CC) $(CFLAGS) -c $< -o $@
+	@mkdir -p $(O)
+	$(CC) $(CFLAGS) $(DOOM_CFLAGS) -c $< -o $@
 
-#############################################################
-#
-#############################################################
+.PHONY: all clean
