@@ -1507,7 +1507,10 @@ impl Game {
         episode: i32,
         map: i32,
     ) -> Result<(), WadError> {
-        self.paused = false;
+        if self.paused {
+            self.paused = false;
+            self.sounds.push(SoundEvent::ResumeMusic);
+        }
 
         // This was quite messy with SPECIAL and commented parts.
         // Supposedly hacks to make the latest edition work.
