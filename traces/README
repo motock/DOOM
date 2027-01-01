@@ -15,3 +15,34 @@ lines. gcc and clang builds of this source on 64-bit Linux agree.
   doom1-demo1.txt.gz   5026 tics, E1M5
   doom1-demo2.txt.gz   3836 tics, E1M3
   doom1-demo3.txt.gz   2134 tics, E1M7
+
+
+Recording them again
+
+  traces/record.sh <directory>
+
+builds the C game in a temporary directory, without a window or sound,
+and writes these traces there. It needs what building the game needs.
+
+  demo1.txt, demo2.txt, demo3.txt
+      the three demos: the files above, and their first 200 lines in
+      rustdoom/tests/demos
+  flow.txt
+      demo1 with the level left at tic 300 and the player killed at
+      tic 1200. rustdoom/tests/demos/flow1.txt has its lines with a
+      level time of 1 to 3, and its last line
+  save.txt
+      demo3 with the game saved and loaded at tic 1000.
+      rustdoom/tests/demos/save3.txt has its lines 999 to 1004, and
+      its last line
+  cheats.txt
+      demo1 with cheat codes typed. rustdoom/tests/status_bar.rs has
+      its last line
+  spawn.txt
+      one line for each of the five maps of rustdoom/tests/spawn.rs,
+      just set up
+
+What is done to the game in the last four is in script.c, which is not
+part of the game. Besides these lines the tests hold the FNV-1a hash of
+each whole file. All of them come from this script and never from the
+Rust game: where the two differ, the C game is right.

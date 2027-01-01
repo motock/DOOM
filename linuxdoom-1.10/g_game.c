@@ -640,7 +640,7 @@ static unsigned int G_TraceHash(unsigned int hash, unsigned int value)
     return hash;
 }
 
-static void G_TraceTic (void)
+void G_TraceTic (void)
 {
     static FILE*	tracefile;
     static boolean	checked;
