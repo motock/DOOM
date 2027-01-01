@@ -3,13 +3,30 @@
 //! After the `p_*.c` files. The state those keep in global variables
 //! is held in a `World`.
 //!
-//! So far a level can be set up and its things spawned. Nothing moves
-//! yet.
+//! So far: a level is set up and its things spawned, players walk,
+//! things move and fall and collide, and weapons are raised, lowered
+//! and changed. What is still missing is listed in `todo.rs`.
 
+pub mod ceiling;
+pub mod demo;
+pub mod doors;
+mod enemy;
+pub mod floor;
+mod inter;
+pub mod lights;
+pub mod map;
 pub mod mobj;
+pub mod plats;
 pub mod player;
 mod pspr;
+mod sight;
+pub mod spec;
+pub mod switch;
+mod telept;
 pub mod thinker;
+mod tick;
+mod todo;
+pub mod user;
 
 use crate::angle::{Angle, ANG45};
 use crate::fixed::Fixed;
@@ -18,9 +35,9 @@ use crate::level::{map_lump_name, Level, MapThing, MAPBLOCKSHIFT};
 use crate::random::Random;
 use crate::rdata::PictureLookup;
 use crate::render::point_in_subsector;
-use crate::wad::{Wad, WadError};
+use crate::wad::{lump_name, Wad, WadError};
 
-use mobj::{Mobj, MTF_AMBUSH, ONCEILINGZ, ONFLOORZ};
+use mobj::{Mobj, ITEMQUESIZE, MTF_AMBUSH, ONCEILINGZ, ONFLOORZ};
 use player::{Player, PlayerState, MAXPLAYERS, NUMCARDS, VIEWHEIGHT};
 use thinker::{Think, ThinkerId, Thinkers};
 
@@ -114,6 +131,49 @@ pub struct World {
     pub playerstarts: [Option<MapThing>; MAXPLAYERS],
     pub deathmatchstarts: Vec<MapThing>,
 
+    /// Counts up so that a line is looked at once in a sweep that
+    /// meets it in several squares of the blockmap.
+    pub validcount: i32,
+    pub line_validcount: Vec<i32>,
+    /// What moving and collision keep between their steps.
+    pub mv: map::MoveState,
+    /// Whether the player being moved stands on the floor.
+    pub onground: bool,
+    /// The flat that marks a ceiling as open sky.
+    pub skyflatnum: i32,
+    /// Whether monsters come back, as at the hardest skill.
+    pub respawnmonsters: bool,
+
+    // Items waiting to come back, in the later deathmatch rules.
+    pub itemrespawnque: Vec<MapThing>,
+    pub itemrespawntime: Vec<i32>,
+    pub iquehead: usize,
+    pub iquetail: usize,
+
+    /// The heights of the textures, for floors that rise by one.
+    pub textureheight: Vec<Fixed>,
+    /// The textures of switches, off and on in turn.
+    pub switchlist: Vec<i16>,
+    /// Switches waiting to pop back out.
+    pub buttonlist: [switch::Button; switch::MAXBUTTONS],
+    /// The lines whose walls scroll.
+    pub linespeciallist: Vec<usize>,
+    /// The lifts and the ceilings in motion, which a line can stop
+    /// and start again.
+    pub activeplats: [Option<ThinkerId>; plats::MAXPLATS],
+    pub activeceilings: [Option<ThinkerId>; ceiling::MAXCEILINGS],
+    /// Set when the level has been left.
+    pub exit: Option<spec::Exit>,
+
+    /// Who made the noise that is spreading through the sectors.
+    pub soundtarget: Option<ThinkerId>,
+    /// The slope the player's bullets fly at.
+    pub bulletslope: Fixed,
+
+    /// What the game wanted that is not written yet, with the level
+    /// time it was first wanted at.
+    pub unported: Vec<(&'static str, i32)>,
+
     /// Tics since the level began.
     pub leveltime: i32,
     // For the intermission.
@@ -128,8 +188,7 @@ impl World {
     /// over, every player is born again, and the map is loaded and
     /// filled with its things.
     ///
-    /// Not done yet: the specials of the map (`P_SpawnSpecials`) and
-    /// deathmatch starts.
+    /// Not done yet: deathmatch starts.
     pub fn new(
         wad: &Wad,
         pictures: &impl PictureLookup,
@@ -155,6 +214,35 @@ impl World {
             players: Default::default(),
             playerstarts: [None; MAXPLAYERS],
             deathmatchstarts: Vec::new(),
+            validcount: 1,
+            line_validcount: Vec::new(),
+            mv: map::MoveState::default(),
+            onground: false,
+            skyflatnum: pictures.flat_num_for_name(&lump_name("F_SKY1"))?,
+            respawnmonsters: settings.skill == Skill::Nightmare || settings.respawnparm,
+            itemrespawnque: vec![
+                MapThing {
+                    x: 0,
+                    y: 0,
+                    angle: 0,
+                    kind: 0,
+                    options: 0
+                };
+                ITEMQUESIZE
+            ],
+            itemrespawntime: vec![0; ITEMQUESIZE],
+            iquehead: 0,
+            iquetail: 0,
+            textureheight: pictures.texture_heights(),
+            switchlist: switch::init_switch_list(pictures, settings.mode)?,
+            buttonlist: Default::default(),
+            linespeciallist: Vec::new(),
+            activeplats: [None; plats::MAXPLATS],
+            activeceilings: [None; ceiling::MAXCEILINGS],
+            exit: None,
+            soundtarget: None,
+            bulletslope: Fixed::ZERO,
+            unported: Vec::new(),
             leveltime: 0,
             totalkills: 0,
             totalitems: 0,
@@ -170,11 +258,16 @@ impl World {
         // will be set by player think.
         world.players[settings.consoleplayer].viewz = Fixed(1);
 
+        world.line_validcount = vec![0; world.level.lines.len()];
+
         world.load_things();
 
         if settings.deathmatch != 0 {
             todo!("deathmatch starts");
         }
+
+        // set up world state
+        world.spawn_specials();
 
         Ok(world)
     }

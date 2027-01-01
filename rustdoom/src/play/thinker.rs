@@ -5,7 +5,12 @@
 //! at the end, and the order they run in matters to the outcome of the
 //! game. Here the ring is kept by index: slot 0 is the head.
 
+use super::ceiling::Ceiling;
+use super::doors::Door;
+use super::floor::FloorMove;
+use super::lights::{FireFlicker, Glow, LightFlash, Strobe};
 use super::mobj::Mobj;
+use super::plats::Plat;
 
 /// Names a thinker: its slot in the list.
 pub type ThinkerId = usize;
@@ -15,6 +20,22 @@ pub type ThinkerId = usize;
 pub enum Think {
     /// A thing (`P_MobjThinker`).
     Mobj(Box<Mobj>),
+    /// `T_FireFlicker`
+    FireFlicker(FireFlicker),
+    /// `T_LightFlash`
+    LightFlash(LightFlash),
+    /// `T_StrobeFlash`
+    Strobe(Strobe),
+    /// `T_Glow`
+    Glow(Glow),
+    /// `T_VerticalDoor`
+    Door(Door),
+    /// `T_PlatRaise`
+    Plat(Plat),
+    /// `T_MoveFloor`
+    Floor(FloorMove),
+    /// `T_MoveCeiling`
+    Ceiling(Ceiling),
 }
 
 #[derive(Clone, Debug)]
@@ -127,6 +148,11 @@ impl Thinkers {
 
     pub fn get(&self, id: ThinkerId) -> Option<&Think> {
         self.slots.get(id)?.think.as_ref()
+    }
+
+    /// Puts a thinker back into its slot after it has run.
+    pub fn set(&mut self, id: ThinkerId, think: Think) {
+        self.slots[id].think = Some(think);
     }
 
     pub fn get_mut(&mut self, id: ThinkerId) -> Option<&mut Think> {

@@ -1,7 +1,7 @@
 //! Sets up levels and compares the things spawned with the C game.
 //!
 //! The expected numbers were read from linuxdoom-1.10 under a debugger,
-//! stopped when it had spawned the things of a map: the maps and skill
+//! stopped when it had set up a map (`P_SetupLevel`): the maps and skill
 //! of the three shareware demos, and two more at the easiest and the
 //! hardest skill. The hash is the one `-trace` writes.
 //!
@@ -22,6 +22,7 @@ struct Expected {
     count: usize,
     hash: u32,
     prndindex: u8,
+    secrets: i32,
     kills: i32,
     items: i32,
 }
@@ -33,7 +34,8 @@ const EXPECTED: [Expected; 5] = [
         map: 5,
         count: 216,
         hash: 0xf2eaf9cf,
-        prndindex: 114,
+        prndindex: 120,
+        secrets: 9,
         kills: 91,
         items: 29,
     },
@@ -43,7 +45,8 @@ const EXPECTED: [Expected; 5] = [
         map: 3,
         count: 310,
         hash: 0xca09b315,
-        prndindex: 1,
+        prndindex: 9,
+        secrets: 7,
         kills: 74,
         items: 95,
     },
@@ -53,7 +56,8 @@ const EXPECTED: [Expected; 5] = [
         map: 7,
         count: 267,
         hash: 0x941ebba5,
-        prndindex: 201,
+        prndindex: 207,
+        secrets: 4,
         kills: 84,
         items: 84,
     },
@@ -62,7 +66,8 @@ const EXPECTED: [Expected; 5] = [
         map: 8,
         count: 113,
         hash: 0xf0de1711,
-        prndindex: 192,
+        prndindex: 196,
+        secrets: 1,
         kills: 41,
         items: 3,
     },
@@ -71,7 +76,8 @@ const EXPECTED: [Expected; 5] = [
         map: 1,
         count: 90,
         hash: 0xdaebd9d7,
-        prndindex: 139,
+        prndindex: 140,
+        secrets: 3,
         kills: 4,
         items: 37,
     },
@@ -100,6 +106,7 @@ fn things_spawn_as_in_the_c_game() {
         assert_eq!(world.rng.prndindex, want.prndindex, "{name}: random index");
         assert_eq!(world.totalkills, want.kills, "{name}: monsters");
         assert_eq!(world.totalitems, want.items, "{name}: items");
+        assert_eq!(world.totalsecret, want.secrets, "{name}: secrets");
 
         // The pistol is on its way up: one step from the bottom.
         let weapon = &world.players[0].psprites[PS_WEAPON];

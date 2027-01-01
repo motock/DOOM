@@ -76,6 +76,10 @@ pub trait PictureLookup {
     fn flat_num_for_name(&self, name: &LumpName) -> Result<i32, WadError>;
     /// `R_TextureNumForName`
     fn texture_num_for_name(&self, name: &LumpName) -> Result<i32, WadError>;
+    /// The height of each texture, `textureheight` in the original.
+    fn texture_heights(&self) -> Vec<Fixed> {
+        Vec::new()
+    }
 }
 
 fn short(data: &[u8], at: usize) -> i16 {
@@ -243,6 +247,14 @@ impl PictureLookup for Pictures<'_> {
             ))),
             i => Ok(i),
         }
+    }
+
+    fn texture_heights(&self) -> Vec<Fixed> {
+        self.data
+            .textures
+            .iter()
+            .map(|texture| texture.heightfixed)
+            .collect()
     }
 }
 
