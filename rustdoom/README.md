@@ -27,11 +27,12 @@ Done, each checked against the C code:
 | `play` (movement and collision) | `p_map.c`, `p_maputl.c`, `p_mobj.c`, `p_user.c`, `p_tick.c`, `p_pspr.c` | the demo traces (see the last `play` row) |
 | `play` (specials and pickups) | `p_spec.c`, `p_lights.c`, `p_doors.c`, `p_plats.c`, `p_floor.c`, `p_ceilng.c`, `p_switch.c`, `p_telept.c`, `p_inter.c` | the demo traces (see the last row) |
 | `play` (monsters and weapons) | `p_enemy.c`, `p_sight.c`, `p_pspr.c`, shooting in `p_map.c`, missiles in `p_mobj.c` | the three shareware demos play to the end exactly as in the C game: all 10,996 tics match its traces in random index, every thing, and the player |
+| `render::things` | `r_things.c`, the shadow and recolored columns of `r_draw.c` | 381 pictures of three maps with all their things and the weapon are the same, pixel for pixel, as the C game draws, among them views lit by a gun flash, through the light goggles, while invulnerable and while invisible |
+| `game` | `g_game.c` less saved games | DEMO1 played through a forced level change and five deaths writes the same trace as the C game at every tic: players carry over, maps restart, random numbers run on; a game recorded from keys plays back the same |
 | `render` | `r_main.c`, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_draw.c`, `r_sky.c` | 240 views of three maps are pixel for pixel what the C game draws |
 
-The renderer draws walls, floors, ceilings, the sky and see-through
-walls. It does not draw things or the weapon yet, which need the play
-simulation, and has no low detail mode.
+The renderer draws walls, floors, ceilings, the sky, see-through
+walls, things and the player's weapon. It has no low detail mode.
 
 The play simulation is complete for DOOM: it plays the three shareware
 demos from start to end and matches the C game's trace at every tic.
@@ -43,9 +44,16 @@ level ends or a player dies and comes back, the messages of pickups,
 and sounds. Code the demos do not reach (crushers, stairs, teleporters,
 some weapons) is ported but not yet checked against the C game.
 
-Still to come, in order: things and the weapon in the renderer, then
-the game around the levels (`g_game.c`: level changes, saving), menus,
-status bar, sound and the SDL2 layer.
+The game around the levels (`game`) starts games, goes from level to
+level, brings dead players back, plays and records demos, and turns
+keys, mouse and joystick into the commands of a tic. It waits at the
+intermission and the finale until told they are over, as those
+screens are not written yet.
+
+Still to come, in order: saved games (`p_saveg.c`), the intermission
+and finale, menus, status bar, the map, sound and the SDL2 layer. Low
+detail mode and the animated wall and floor pictures are also missing
+from the renderer.
 
 ## Building and testing
 
@@ -65,7 +73,9 @@ There is a small tool for looking into WAD files:
     cargo run -- shot doom1.wad E1M1 e1m1.ppm
     cargo run -- trace doom1.wad DEMO1
 
-`shot` draws the view from the player's start into a picture file.
+`shot` draws the player's view, with things and weapon, into a picture
+file: at the start of a map, or at the end of a demo when given a demo
+lump such as DEMO1.
 `trace` plays a demo and writes a line for each tic in the format of
 the C game's `-trace`, to compare with the files in `../traces`.
 

@@ -128,7 +128,7 @@ impl World {
 
     /// `G_ExitLevel` and `G_SecretExitLevel`: the level is over when
     /// this tic is.
-    pub(super) fn exit_level(&mut self, exit: Exit) {
+    pub fn exit_level(&mut self, exit: Exit) {
         self.exit = Some(exit);
     }
 

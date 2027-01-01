@@ -3,24 +3,26 @@
 //!     rustdoom lumps doom1.wad         list the lumps
 //!     rustdoom map doom1.wad E1M1      summarize a map
 //!     rustdoom shot doom1.wad E1M1 out.ppm
-//!                                      draw the view from the player's
-//!                                      start into a picture file
+//!                                      draw the player's view at the
+//!                                      start of a map, or at the end
+//!                                      of a demo (DEMO1), into a
+//!                                      picture file
+//!     rustdoom trace doom1.wad DEMO1   play a demo and write the state
+//!                                      after each tic
 
 use std::process::ExitCode;
 
-use rustdoom::angle::Angle;
-use rustdoom::fixed::Fixed;
 use rustdoom::level::Level;
 use rustdoom::play::demo::Demo;
-use rustdoom::play::{GameMode, World};
+use rustdoom::play::{GameMode, GameSettings, Skill, World};
 use rustdoom::rdata::{Pictures, RenderData};
-use rustdoom::render::{point_in_subsector, Renderer, View, SCREENHEIGHT, SCREENWIDTH};
+use rustdoom::render::{Renderer, SCREENHEIGHT, SCREENWIDTH};
 use rustdoom::wad::{lump_name_str, Wad, WadError};
 
 fn usage() -> ExitCode {
     eprintln!("usage: rustdoom lumps <file.wad>");
     eprintln!("       rustdoom map <file.wad> <map name, such as E1M1>");
-    eprintln!("       rustdoom shot <file.wad> <map name> <picture.ppm>");
+    eprintln!("       rustdoom shot <file.wad> <map name or demo lump> <picture.ppm>");
     eprintln!("       rustdoom trace <file.wad> <demo lump, such as DEMO1>");
     ExitCode::from(2)
 }
@@ -70,8 +72,6 @@ fn map(path: &str, name: &str) -> Result<(), WadError> {
     Ok(())
 }
 
-/// Draws the view from where the first player starts, and writes it as
-/// a PPM picture in the game's colors.
 /// Plays a demo and writes the state after each tic, in the format of
 /// the C game's `-trace`.
 fn trace(path: &str, name: &str) -> Result<(), WadError> {
@@ -83,15 +83,8 @@ fn trace(path: &str, name: &str) -> Result<(), WadError> {
         data: &data,
     };
 
-    // The registered and the retail game have a map the shareware
-    // game lacks.
-    let mode = if wad.check_num_for_name("E2M1").is_some() {
-        GameMode::Registered
-    } else {
-        GameMode::Shareware
-    };
-    let demo = Demo::parse(wad.lump_by_name(name)?, mode).map_err(WadError::BadLump)?;
-    let mut world = World::new(&wad, &pictures, demo.settings.clone())?;
+    let demo = Demo::parse(wad.lump_by_name(name)?, game_mode(&wad)).map_err(WadError::BadLump)?;
+    let mut world = World::new(&wad, &pictures, demo.settings)?;
 
     for (gametic, cmds) in demo.tics.iter().enumerate() {
         world.run_demo_tic(cmds);
@@ -104,40 +97,74 @@ fn trace(path: &str, name: &str) -> Result<(), WadError> {
     Ok(())
 }
 
+/// The episode and map of a name such as E1M1.
+fn map_numbers(name: &str) -> Option<(i32, i32)> {
+    match name.to_ascii_uppercase().as_bytes() {
+        [b'E', e @ b'1'..=b'9', b'M', m @ b'1'..=b'9'] => {
+            Some(((e - b'0') as i32, (m - b'0') as i32))
+        }
+        _ => None,
+    }
+}
+
+/// The registered and the retail game have a map the shareware game
+/// lacks.
+fn game_mode(wad: &Wad) -> GameMode {
+    if wad.check_num_for_name("E2M1").is_some() {
+        GameMode::Registered
+    } else {
+        GameMode::Shareware
+    }
+}
+
+/// Draws the view of the player with things and weapon, at the start
+/// of a map or at the end of a demo, and writes it as a PPM picture in
+/// the game's colors.
 fn shot(path: &str, name: &str, out: &str) -> Result<(), WadError> {
     let mut wad = Wad::new();
     wad.add_file(path)?;
     let mut data = RenderData::new(&wad)?;
-    let pictures = Pictures {
-        wad: &wad,
-        data: &data,
-    };
-    let mut level = Level::load(&wad, name, &pictures)?;
 
-    let start = level
-        .things
-        .iter()
-        .find(|thing| thing.kind == 1)
-        .ok_or_else(|| WadError::BadLump(format!("{name} has no start for player 1")))?;
-    let (x, y) = (
-        Fixed::from_int(start.x as i32),
-        Fixed::from_int(start.y as i32),
-    );
-    let sector = level.subsectors[point_in_subsector(&level, x, y)].sector;
-    let view = View {
-        x,
-        y,
-        // The eyes are 41 units above the floor.
-        z: level.sectors[sector].floorheight + Fixed::from_int(41),
-        angle: Angle(0x2000_0000u32.wrapping_mul((start.angle as i32 / 45) as u32)),
-        extralight: 0,
-        fixedcolormap: 0,
+    // A map by its name, or a demo played to its end.
+    let mut world = if let Some((episode, map)) = map_numbers(name) {
+        let settings = GameSettings::single_player(game_mode(&wad), Skill::Medium, episode, map);
+        World::new(
+            &wad,
+            &Pictures {
+                wad: &wad,
+                data: &data,
+            },
+            settings,
+        )?
+    } else {
+        let demo =
+            Demo::parse(wad.lump_by_name(name)?, game_mode(&wad)).map_err(WadError::BadLump)?;
+        let pictures = Pictures {
+            wad: &wad,
+            data: &data,
+        };
+        let mut world = World::new(&wad, &pictures, demo.settings)?;
+        for cmds in &demo.tics {
+            world.run_demo_tic(cmds);
+        }
+        world
     };
+
+    let player = world.settings.consoleplayer;
+    let view = world.view(player);
+    let scene = world.scene(player);
 
     let mut renderer = Renderer::new(&wad, &data)?;
     renderer.set_view_size(11);
     let mut screen = vec![0u8; SCREENWIDTH * SCREENHEIGHT];
-    renderer.render_player_view(&mut level, &wad, &mut data, &view, &mut screen);
+    renderer.render_player_view(
+        &mut world.level,
+        &wad,
+        &mut data,
+        &view,
+        &scene,
+        &mut screen,
+    );
 
     let palette = wad.lump_by_name("PLAYPAL")?;
     let mut picture = format!("P6\n{SCREENWIDTH} {SCREENHEIGHT}\n255\n").into_bytes();

@@ -19,6 +19,7 @@ pub mod mobj;
 pub mod plats;
 pub mod player;
 mod pspr;
+pub mod reborn;
 mod sight;
 pub mod spec;
 pub mod switch;
@@ -27,9 +28,10 @@ pub mod thinker;
 mod tick;
 mod todo;
 pub mod user;
+mod view;
 
 use crate::angle::{Angle, ANG45};
-use crate::fixed::Fixed;
+use crate::fixed::{Fixed, FRACUNIT};
 use crate::info::*;
 use crate::level::{map_lump_name, Level, MapThing, MAPBLOCKSHIFT};
 use crate::random::Random;
@@ -114,6 +116,93 @@ impl GameSettings {
     }
 }
 
+/// The speeds that a game on "nightmare" or with `-fast` changes, and
+/// that the original keeps in its tables from one game to the next.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct Speeds {
+    /// The tics of the demon's states from running to pain.
+    pub sarg_tics: [i32; S_SARG_PAIN2 - S_SARG_RUN1 + 1],
+    /// The speeds of the missiles of baron, cacodemon and imp.
+    pub bruisershot: i32,
+    pub headshot: i32,
+    pub troopshot: i32,
+}
+
+impl Default for Speeds {
+    /// As the tables are at the start of the program.
+    fn default() -> Speeds {
+        let mut sarg_tics = [0; S_SARG_PAIN2 - S_SARG_RUN1 + 1];
+        for (i, tics) in sarg_tics.iter_mut().enumerate() {
+            *tics = STATES[S_SARG_RUN1 + i].tics;
+        }
+        Speeds {
+            sarg_tics,
+            bruisershot: MOBJINFO[MT_BRUISERSHOT].speed,
+            headshot: MOBJINFO[MT_HEADSHOT].speed,
+            troopshot: MOBJINFO[MT_TROOPSHOT].speed,
+        }
+    }
+}
+
+impl Speeds {
+    /// The part of `G_InitNew` that changes the tables: a game with
+    /// `-fast`, or the first on "nightmare" after one that was not,
+    /// makes demons and missiles faster, and the first that is not
+    /// "nightmare" after one that was makes them slow again. As in the
+    /// original, every new game with `-fast` halves the demon's tics
+    /// once more.
+    pub fn new_game(&mut self, before: Skill, skill: Skill, fastparm: bool) {
+        if fastparm || (skill == Skill::Nightmare && before != Skill::Nightmare) {
+            for tics in self.sarg_tics.iter_mut() {
+                *tics >>= 1;
+            }
+            self.bruisershot = 20 * FRACUNIT.0;
+            self.headshot = 20 * FRACUNIT.0;
+            self.troopshot = 20 * FRACUNIT.0;
+        } else if skill != Skill::Nightmare && before == Skill::Nightmare {
+            for tics in self.sarg_tics.iter_mut() {
+                *tics <<= 1;
+            }
+            self.bruisershot = 15 * FRACUNIT.0;
+            self.headshot = 10 * FRACUNIT.0;
+            self.troopshot = 10 * FRACUNIT.0;
+        }
+    }
+}
+
+/// What a level takes over from the game before it.
+#[derive(Clone, Debug)]
+pub struct Carry {
+    /// The players: one who is marked as born again starts afresh, the
+    /// others keep what they have.
+    pub players: [Player; MAXPLAYERS],
+    /// The random numbers go on from one level to the next.
+    pub rng: Random,
+    pub speeds: Speeds,
+}
+
+impl Carry {
+    /// What the first level of the first game of the program starts
+    /// from: `G_InitNew` after nothing.
+    pub fn new_game(settings: &GameSettings) -> Carry {
+        let mut players: [Player; MAXPLAYERS] = Default::default();
+        // force players to be initialized upon first level load
+        for player in players.iter_mut() {
+            player.playerstate = PlayerState::Reborn;
+        }
+
+        let mut speeds = Speeds::default();
+        speeds.new_game(Skill::Baby, settings.skill, settings.fastparm);
+
+        Carry {
+            players,
+            // M_ClearRandom
+            rng: Random::default(),
+            speeds,
+        }
+    }
+}
+
 /// A level being played.
 #[derive(Clone, Debug)]
 pub struct World {
@@ -122,6 +211,10 @@ pub struct World {
     pub rng: Random,
     pub thinkers: Thinkers,
     pub players: [Player; MAXPLAYERS],
+    pub speeds: Speeds,
+    /// The bodies players left behind in a network game.
+    pub bodyque: [Option<ThinkerId>; reborn::BODYQUESIZE],
+    pub bodyqueslot: usize,
 
     /// For each sector, the first of the things in it.
     pub thinglists: Vec<Option<ThinkerId>>,
@@ -188,11 +281,21 @@ impl World {
     /// over, every player is born again, and the map is loaded and
     /// filled with its things.
     ///
-    /// Not done yet: deathmatch starts.
     pub fn new(
         wad: &Wad,
         pictures: &impl PictureLookup,
         settings: GameSettings,
+    ) -> Result<World, WadError> {
+        World::load(wad, pictures, settings, Carry::new_game(&settings))
+    }
+
+    /// `P_SetupLevel`: loads a map and fills it with its things, for
+    /// players and random numbers that come from the level before.
+    pub fn load(
+        wad: &Wad,
+        pictures: &impl PictureLookup,
+        settings: GameSettings,
+        carry: Carry,
     ) -> Result<World, WadError> {
         let name = map_lump_name(
             settings.episode,
@@ -207,11 +310,13 @@ impl World {
             thinglists: vec![None; level.sectors.len()],
             blocklinks: vec![None; squares],
             level,
-            // M_ClearRandom
-            rng: Random::default(),
+            rng: carry.rng,
+            speeds: carry.speeds,
+            bodyque: [None; reborn::BODYQUESIZE],
+            bodyqueslot: 0,
             // P_InitThinkers
             thinkers: Thinkers::new(),
-            players: Default::default(),
+            players: carry.players,
             playerstarts: [None; MAXPLAYERS],
             deathmatchstarts: Vec::new(),
             validcount: 1,
@@ -249,9 +354,12 @@ impl World {
             totalsecret: 0,
         };
 
-        // force players to be initialized upon first level load
         for player in world.players.iter_mut() {
-            player.playerstate = PlayerState::Reborn;
+            player.killcount = 0;
+            player.secretcount = 0;
+            player.itemcount = 0;
+            // The body belonged to the level before.
+            player.mo = None;
         }
 
         // Initial height of PointOfView
@@ -262,8 +370,14 @@ impl World {
 
         world.load_things();
 
+        // if deathmatch, randomly spawn the active players
         if settings.deathmatch != 0 {
-            todo!("deathmatch starts");
+            for i in 0..MAXPLAYERS {
+                if settings.playeringame[i] {
+                    world.players[i].mo = None;
+                    world.deathmatch_spawn_player(i);
+                }
+            }
         }
 
         // set up world state
@@ -408,6 +522,27 @@ impl World {
         }
     }
 
+    /// How long a state lasts, which for the demon depends on the
+    /// game.
+    pub fn state_tics(&self, state: usize) -> i32 {
+        if (S_SARG_RUN1..=S_SARG_PAIN2).contains(&state) {
+            self.speeds.sarg_tics[state - S_SARG_RUN1]
+        } else {
+            STATES[state].tics
+        }
+    }
+
+    /// How fast a kind of thing moves, which for three missiles
+    /// depends on the game.
+    pub fn speed_of(&self, kind: usize) -> i32 {
+        match kind {
+            MT_BRUISERSHOT => self.speeds.bruisershot,
+            MT_HEADSHOT => self.speeds.headshot,
+            MT_TROOPSHOT => self.speeds.troopshot,
+            _ => MOBJINFO[kind].speed,
+        }
+    }
+
     /// `P_SpawnMobj`
     pub fn spawn_mobj(&mut self, x: Fixed, y: Fixed, z: Fixed, kind: usize) -> ThinkerId {
         let info = &MOBJINFO[kind];
@@ -430,7 +565,7 @@ impl World {
         let st = &STATES[info.spawnstate];
 
         mobj.state = info.spawnstate;
-        mobj.tics = st.tics;
+        mobj.tics = self.state_tics(info.spawnstate);
         mobj.sprite = st.sprite;
         mobj.frame = st.frame;
 

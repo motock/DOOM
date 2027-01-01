@@ -7,11 +7,15 @@
 //! A frame is drawn in three passes. The map's BSP tree is walked front
 //! to back, and walls are drawn column by column as they are met, while
 //! the shape of each floor and ceiling seen is noted. Then floors and
-//! ceilings are drawn row by row. Last come the walls one can see
-//! through, such as gratings.
+//! ceilings are drawn row by row. Last come the things, the walls one
+//! can see through, such as gratings, and the player's weapon (see
+//! `things`).
 //!
-//! Not done here yet: things (sprites) and the player's weapon, which
-//! need the play simulation, and low detail mode.
+//! Not done here yet: low detail mode.
+
+mod things;
+
+pub use things::{Scene, ThingView, WeaponView};
 
 use crate::angle::{Angle, ANG180, ANG270, ANG90, ANGLETOFINESHIFT, FINEANGLES};
 use crate::bbox::{BBox, BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP};
@@ -80,7 +84,20 @@ struct Cx<'a> {
     level: &'a mut Level,
     wad: &'a Wad,
     data: &'a mut RenderData,
+    scene: &'a Scene,
     screen: &'a mut [u8],
+}
+
+/// How a column is drawn (`colfunc`).
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum ColFunc {
+    /// `R_DrawColumn`
+    Base,
+    /// `R_DrawFuzzColumn`: the shadow of a thing.
+    Fuzz,
+    /// `R_DrawTranslatedColumn`, with where its table begins in
+    /// `translationtables`.
+    Translated(usize),
 }
 
 /// A run of screen columns that is closed off by solid walls.
@@ -101,6 +118,9 @@ enum ClipRef {
     NegOne,
     /// Column `x` is at `openings[base + x]`.
     Openings(isize),
+    /// The lists made for the sprite being drawn.
+    SpriteBottom,
+    SpriteTop,
 }
 
 /// A piece of wall as it was drawn, kept for clipping and for drawing
@@ -281,7 +301,33 @@ pub struct Renderer {
     mceilingclip: ClipRef,
     spryscale: Fixed,
     sprtopscreen: Fixed,
+
+    // r_things
+    /// The frames of every sprite.
+    sprites: Vec<Vec<things::SpriteFrame>>,
+    vissprites: Vec<things::VisSprite>,
+    /// For each sector, the frame its things were last added in.
+    spritesectors: Vec<i32>,
+    sprclipbot: [i16; SCREENWIDTH],
+    sprcliptop: [i16; SCREENWIDTH],
+    colfunc: ColFunc,
+    /// Where the shadow drawing is in its table of offsets.
+    pub fuzzpos: usize,
+    translationtables: Vec<u8>,
 }
+
+const FUZZTABLE: usize = 50;
+
+/// Which neighbour a pixel of a shadow is taken from: the one below
+/// (true) or above.
+const FUZZBELOW: [bool; FUZZTABLE] = {
+    const T: bool = true;
+    const F: bool = false;
+    [
+        T, F, T, F, T, T, F, T, T, F, T, T, T, F, T, T, T, F, F, F, F, T, F, F, T, T, T, T, F, T,
+        F, T, T, F, F, T, T, F, F, F, F, T, T, T, T, F, T, T, F, T,
+    ]
+};
 
 /// `finesine[index]` for an index worked out in a signed number, as
 /// `R_ScaleFromGlobalAngle` does. An angle a hair past 180 degrees
@@ -564,6 +610,14 @@ impl Renderer {
             mceilingclip: ClipRef::None,
             spryscale: Fixed::ZERO,
             sprtopscreen: Fixed::ZERO,
+            sprites: things::init_sprite_defs(wad, data, &crate::info::SPRNAMES)?,
+            vissprites: Vec::new(),
+            spritesectors: Vec::new(),
+            sprclipbot: [0; SCREENWIDTH],
+            sprcliptop: [0; SCREENWIDTH],
+            colfunc: ColFunc::Base,
+            fuzzpos: 0,
+            translationtables: things::init_translation_tables(),
         };
 
         renderer.set_view_size(10);
@@ -794,6 +848,7 @@ impl Renderer {
         wad: &Wad,
         data: &mut RenderData,
         view: &View,
+        scene: &Scene,
         screen: &mut [u8],
     ) {
         assert_eq!(screen.len(), SCREENWIDTH * SCREENHEIGHT);
@@ -801,6 +856,7 @@ impl Renderer {
             level,
             wad,
             data,
+            scene,
             screen,
         };
 
@@ -810,6 +866,7 @@ impl Renderer {
         self.clear_clip_segs();
         self.drawsegs.clear();
         self.clear_planes();
+        self.vissprites.clear();
 
         // The head node is the last node output.
         let root = cx.level.nodes.len() as i32 - 1;
@@ -1178,7 +1235,7 @@ impl Renderer {
                 None
             };
 
-        // The things of the sector would be added here (R_AddSprites).
+        self.add_sprites(cx, self.frontsector);
 
         for line in firstline..firstline + count {
             self.add_line(cx, line as usize);
@@ -1252,6 +1309,8 @@ impl Renderer {
             ClipRef::ScreenHeight => self.viewheight,
             ClipRef::NegOne => -1,
             ClipRef::Openings(base) => self.openings[(base + x as isize) as usize] as i32,
+            ClipRef::SpriteBottom => self.sprclipbot[x as usize] as i32,
+            ClipRef::SpriteTop => self.sprcliptop[x as usize] as i32,
             ClipRef::None => panic!("a wall is drawn without its clip list"),
         }
     }
@@ -1823,7 +1882,13 @@ impl Renderer {
 
                 // Drawn by either R_DrawColumn
                 //  or (SHADOW) R_DrawFuzzColumn.
-                self.draw_column(screen, &column[3..]);
+                match self.colfunc {
+                    ColFunc::Base => self.draw_column(screen, &column[3..]),
+                    ColFunc::Fuzz => self.draw_fuzz_column(screen),
+                    ColFunc::Translated(table) => {
+                        self.draw_translated_column(screen, &column[3..], table)
+                    }
+                }
             }
 
             match column.get(length + 4..) {
@@ -1833,17 +1898,6 @@ impl Renderer {
         }
 
         self.dc_texturemid = basetexturemid;
-    }
-
-    /// `R_DrawMasked`, less the things and the player's weapon: draws
-    /// the see-through walls, back to front.
-    fn draw_masked(&mut self, cx: &mut Cx) {
-        for i in (0..self.drawsegs.len()).rev() {
-            let ds = self.drawsegs[i];
-            if ds.maskedtexturecol.is_some() {
-                self.render_masked_seg_range(cx, ds, ds.x1, ds.x2);
-            }
-        }
     }
 
     //
@@ -2136,6 +2190,91 @@ impl Renderer {
             screen[dest] = colormap[texel as usize];
 
             dest += SCREENWIDTH;
+            frac += fracstep;
+        }
+    }
+
+    /// `R_DrawFuzzColumn`: framebuffer postprocessing. Creates a fuzzy
+    /// image by copying pixels from adjacent ones to left and right.
+    /// Used with an all black colormap, this could create the SHADOW
+    /// effect, i.e. spectres and invisible players.
+    fn draw_fuzz_column(&mut self, screen: &mut [u8]) {
+        // Adjust borders. Low...
+        if self.dc_yl == 0 {
+            self.dc_yl = 1;
+        }
+
+        // .. and high.
+        if self.dc_yh == self.viewheight - 1 {
+            self.dc_yh = self.viewheight - 2;
+        }
+
+        let count = self.dc_yh - self.dc_yl;
+
+        // Zero length.
+        if count < 0 {
+            return;
+        }
+
+        let mut dest = self.screen_at(self.dc_x, self.dc_yl);
+
+        // Looks like an attempt at dithering, using the colormap #6
+        //  (of 0-31, a bit brighter than average).
+        for _ in 0..=count {
+            // Lookup framebuffer, and retrieve a pixel that is either
+            //  one column left or right of the current one. Add index
+            //  from colormap to index.
+            let from = if FUZZBELOW[self.fuzzpos] {
+                dest + SCREENWIDTH
+            } else {
+                dest.wrapping_sub(SCREENWIDTH)
+            };
+            let pixel = screen.get(from).copied().unwrap_or(0);
+            screen[dest] = self.colormaps[6 * 256 + pixel as usize];
+
+            // Clamp table lookup index.
+            self.fuzzpos += 1;
+            if self.fuzzpos == FUZZTABLE {
+                self.fuzzpos = 0;
+            }
+
+            dest += SCREENWIDTH;
+        }
+    }
+
+    /// `R_DrawTranslatedColumn`: used to draw player sprites with the
+    /// green colorramp mapped to others. Could be used with different
+    /// translation tables, e.g. the lighter colored version of the
+    /// BaronOfHell, the HellKnight, uses identical sprites, kinda
+    /// brightened up.
+    fn draw_translated_column(&self, screen: &mut [u8], source: &[u8], table: usize) {
+        let count = self.dc_yh - self.dc_yl;
+        if count < 0 {
+            return;
+        }
+
+        let colormap = &self.colormaps[self.dc_colormap..self.dc_colormap + 256];
+        let translation = &self.translationtables[table..table + 256];
+        let mut dest = self.screen_at(self.dc_x, self.dc_yl);
+
+        // Looks familiar.
+        let fracstep = self.dc_iscale;
+        let mut frac =
+            self.dc_texturemid + Fixed((self.dc_yl - self.centery).wrapping_mul(fracstep.0));
+
+        // Here we do an additional index re-mapping.
+        for _ in 0..=count {
+            // Translation tables are used to map certain colorramps
+            //  to other ones, used with PLAY sprites. Thus the "green"
+            //  ramp of the player 0 sprite is mapped to gray, red,
+            //  black/indigo.
+            let texel = source
+                .get((frac.0 >> FRACBITS) as usize)
+                .copied()
+                .unwrap_or(0);
+            screen[dest] = colormap[translation[texel as usize] as usize];
+            dest += SCREENWIDTH;
+
             frac += fracstep;
         }
     }

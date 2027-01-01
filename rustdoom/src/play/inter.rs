@@ -569,7 +569,7 @@ impl World {
     /// target after taking damage: creature or NULL. Source and
     /// inflictor are the same for melee attacks. Source can be NULL
     /// for slime, barrel explosions and other environmental stuff.
-    pub(super) fn damage_mobj(
+    pub fn damage_mobj(
         &mut self,
         target: ThinkerId,
         inflictor: Option<ThinkerId>,

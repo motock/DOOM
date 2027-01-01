@@ -27,6 +27,7 @@
 pub mod angle;
 pub mod bbox;
 pub mod fixed;
+pub mod game;
 pub mod info;
 pub mod level;
 pub mod play;
