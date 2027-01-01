@@ -36,6 +36,7 @@ Done, each checked against the C code:
 | `status_bar` | `st_stuff.c`, `st_lib.c`, `m_cheat.c` | DEMO1 with twelve cheat codes typed into it: the bar drawn before each of 2,486 tics, its face and the palette it asks for are the C game's, and so is the trace of the 5,026 tics the changed game runs |
 | `automap` | `am_map.c` | DEMO1 with 47 key presses on the map (zooming both ways, moving, marks, grid, its cheat code, the whole-level map): its place and scale before each of 4,991 tics and the 1,117 pictures drawn are the C game's; it goes away by itself when the player dies |
 | `hud` | `hu_stuff.c`, `hu_lib.c` | DEMO1 with its pickup messages, the map up and down, cheat codes and typed lines of chat: the state of the display before each of 5,007 tics and the 1,981 screens drawn and rubbed out are the C game's |
+| `sounds`, `play::sound` | `sounds.c`, the first half of `S_StartSoundAtVolume` in `s_sound.c` | the 1,449 sounds that can be heard in the three demos are started at the same tics, with the C game's volume, side and pitch |
 | `video` | `v_video.c` (drawing a picture) | through the two above |
 | `doom` | `d_main.c` (events, a tic of everything, drawing a frame, the title sequence), `r_draw.c` (the border round a small view), `p_spec.c` (animated wall and floor pictures) | DEMO1 with 35 keys and a pause (the view made smaller and larger, the menu, the help screen, the map, the brightness, messages off and on, cheat codes): of the 3,606 whole frames compared, with their colours, all are the C game's but three, which differ in one or two pixels (see below) |
 | `wipe` | `f_wipe.c` (the melt) | three melts in DEMO1, one of them with the menu up: the 118 frames of the melts and the 1,097 frames of the game around them are the C game's |
@@ -50,16 +51,16 @@ demos from start to end and matches the C game's trace at every tic.
 Players, monsters, weapons, missiles, doors, lifts, switches,
 teleporters, pickups, damage and dying are all in. Still missing from
 it: the monsters that only DOOM II has (their actions are noted when
-wanted, see `play/todo.rs`), deathmatch starts, what happens when a
-level ends or a player dies and comes back, the messages of pickups,
-and sounds. Code the demos do not reach (crushers, stairs, teleporters,
-some weapons) is ported but not yet checked against the C game.
+wanted, see `play/todo.rs`).
+
+Code the demos do not reach is ported but not yet checked against the
+C game: crushers, stairs, teleporters, rockets and the chainsaw, among
+others.
 
 The game around the levels (`game`) starts games, goes from level to
 level, brings dead players back, plays and records demos, and turns
-keys, mouse and joystick into the commands of a tic. It waits at the
-intermission and the finale until told they are over, as those
-screens are not written yet.
+keys, mouse and joystick into the commands of a tic. It runs the
+intermission and the finale between them.
 
 Saved games have the layout of the C game in this repository built
 for a 64-bit machine, so the two can load each other's files. They are
@@ -69,17 +70,20 @@ The words of the finale, the menus, the cheat codes and the map are not kept her
 time: the build reads them from `../linuxdoom-1.10/d_englsh.h` and
 `dstrings.c`. The menu reads the names of saved games from a
 directory; what it wants beyond the game (quitting, the title, the
-size of the view, volumes, brightness) it leaves as requests. Sounds and music of
-the intermission and finale are only noted down for later. As in the
+size of the view, volumes, brightness) it leaves as requests. As in the
 C game of this repository, the little animations on the maps between
 levels are stepped but never drawn, because of a slip in the original
 (`if (commercial)`).
 
 The status bar leaves the palette it wants in `palette` and the
 music a cheat code asks for in `music`. Its face is picked with the
-same random numbers that the C game's sound code takes from, so
-until sound is written the face can look another way than in a C
-game with sound on; the check above had the C game's sounds off.
+same random numbers that the starting of a sound takes from, so it
+depends on whether sounds are started; the check above had them off in
+both games.
+
+Every sound and piece of music is started where the C game starts it,
+with its volume, side and pitch, and put in a list (`game.sounds`).
+Nothing plays that list yet.
 
 The map keeps one slip of the original: when it goes away it means
 to tell the status bar so, but what the bar gets is the press of a
@@ -100,7 +104,7 @@ takes as the 128th byte after it. Where that lies past the end of the
 picture, the C game draws whatever is behind it in memory, and this
 one draws colour 0.
 
-Still to come: sound and
+Still to come: playing the sounds and the
 music, the settings file, and screen shots. Low detail mode is also
 missing from the renderer, and the keys can not be changed yet.
 

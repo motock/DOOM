@@ -15,9 +15,8 @@
 //! another way than in the plain demo: the trace of all 5,026 tics is
 //! compared as well.
 //!
-//! The C game's sounds were switched off for this: starting one takes
-//! a number from the same random numbers that pick the face, and
-//! sound is not written here yet.
+//! The sounds were switched off in both games for this: starting one
+//! takes a number from the same random numbers that pick the face.
 //!
 //! Needs the shareware `doom1.wad`; see `tests/shareware.rs`.
 
