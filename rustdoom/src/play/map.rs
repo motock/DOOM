@@ -24,6 +24,9 @@ const MAPBTOFRAC: u32 = MAPBLOCKSHIFT - FRACBITS;
 /// How far a player can reach to use a switch or a door.
 pub const USERANGE: Fixed = Fixed::from_int(64);
 
+pub const MELEERANGE: Fixed = Fixed::from_int(64);
+pub const MISSILERANGE: Fixed = Fixed::from_int(32 * 64);
+
 pub const PT_ADDLINES: i32 = 1;
 pub const PT_ADDTHINGS: i32 = 2;
 pub const PT_EARLYOUT: i32 = 4;
@@ -103,6 +106,31 @@ pub struct MoveState {
     // P_ChangeSector
     crushchange: bool,
     nofit: bool,
+
+    // P_CheckSight
+    pub(super) strace: DivLine,
+    pub(super) t2x: Fixed,
+    pub(super) t2y: Fixed,
+    pub(super) sightzstart: Fixed,
+    /// Slopes to the top and bottom of the target, shared by sight
+    /// and aiming.
+    pub(super) topslope: Fixed,
+    pub(super) bottomslope: Fixed,
+
+    // P_LineAttack
+    /// Who got hit (or NULL).
+    pub linetarget: Option<ThinkerId>,
+    shootthing: ThinkerId,
+    /// Height if not aiming up or down.
+    shootz: Fixed,
+    la_damage: i32,
+    pub(super) attackrange: Fixed,
+    aimslope: Fixed,
+
+    // P_RadiusAttack
+    bombsource: Option<ThinkerId>,
+    bombspot: ThinkerId,
+    bombdamage: i32,
 }
 
 /// `P_AproxDistance`: gives an estimation of distance (not exact).
@@ -1392,6 +1420,356 @@ impl World {
 
         // go through the sorted list
         self.traverse_intercepts(trav, FRACUNIT)
+    }
+
+    /// `PTR_AimTraverse`: sets linetaget and aimslope when a target is
+    /// aimed at.
+    fn ptr_aim_traverse(&mut self, inter: Intercept) -> bool {
+        let th = match inter.hit {
+            Hit::Line(li) => {
+                if self.level.lines[li].flags & ML_TWOSIDED == 0 {
+                    // stop
+                    return false;
+                }
+
+                // Crosses a two sided line.
+                // A two sided line will restrict
+                // the possible target ranges.
+                self.line_opening(li);
+
+                if self.mv.openbottom >= self.mv.opentop {
+                    // stop
+                    return false;
+                }
+
+                let dist = self.mv.attackrange.mul(inter.frac);
+                let line = &self.level.lines[li];
+                let front = &self.level.sectors[line.frontsector.expect("a line has a front")];
+                let back =
+                    &self.level.sectors[line.backsector.expect("a two sided line has a back")];
+
+                if front.floorheight != back.floorheight {
+                    let slope = (self.mv.openbottom - self.mv.shootz).div(dist);
+                    if slope > self.mv.bottomslope {
+                        self.mv.bottomslope = slope;
+                    }
+                }
+
+                if front.ceilingheight != back.ceilingheight {
+                    let slope = (self.mv.opentop - self.mv.shootz).div(dist);
+                    if slope < self.mv.topslope {
+                        self.mv.topslope = slope;
+                    }
+                }
+
+                // shot continues, unless the window has closed
+                return self.mv.topslope > self.mv.bottomslope;
+            }
+            Hit::Thing(th) => th,
+        };
+
+        // shoot a thing
+        if th == self.mv.shootthing {
+            // can't shoot self
+            return true;
+        }
+
+        let t = self.mo(th);
+        if t.flags & MF_SHOOTABLE == 0 {
+            // corpse or something
+            return true;
+        }
+
+        // check angles to see if the thing can be aimed at
+        let dist = self.mv.attackrange.mul(inter.frac);
+        let mut thingtopslope = (t.z + t.height - self.mv.shootz).div(dist);
+
+        if thingtopslope < self.mv.bottomslope {
+            // shot over the thing
+            return true;
+        }
+
+        let mut thingbottomslope = (t.z - self.mv.shootz).div(dist);
+
+        if thingbottomslope > self.mv.topslope {
+            // shot under the thing
+            return true;
+        }
+
+        // this thing can be hit!
+        if thingtopslope > self.mv.topslope {
+            thingtopslope = self.mv.topslope;
+        }
+
+        if thingbottomslope < self.mv.bottomslope {
+            thingbottomslope = self.mv.bottomslope;
+        }
+
+        self.mv.aimslope = Fixed((thingtopslope + thingbottomslope).0 / 2);
+        self.mv.linetarget = Some(th);
+
+        // don't go any farther
+        false
+    }
+
+    /// `PTR_ShootTraverse`
+    fn ptr_shoot_traverse(&mut self, inter: Intercept) -> bool {
+        let trace = self.mv.trace;
+        let attackrange = self.mv.attackrange;
+        let aimslope = self.mv.aimslope;
+        let shootz = self.mv.shootz;
+
+        let th = match inter.hit {
+            Hit::Line(li) => {
+                if self.level.lines[li].special != 0 {
+                    self.shoot_special_line(self.mv.shootthing, li);
+                }
+
+                let line = &self.level.lines[li];
+                let front = line.frontsector.expect("a line has a front");
+                let back = line.backsector;
+
+                if line.flags & ML_TWOSIDED != 0 {
+                    // crosses a two sided line
+                    self.line_opening(li);
+
+                    let dist = attackrange.mul(inter.frac);
+                    let f = &self.level.sectors[front];
+                    let b = &self.level.sectors[back.expect("a two sided line has a back")];
+
+                    let hit_floor = f.floorheight != b.floorheight
+                        && (self.mv.openbottom - shootz).div(dist) > aimslope;
+                    let hit_ceiling = !hit_floor
+                        && f.ceilingheight != b.ceilingheight
+                        && (self.mv.opentop - shootz).div(dist) < aimslope;
+
+                    if !hit_floor && !hit_ceiling {
+                        // shot continues
+                        return true;
+                    }
+                }
+
+                // hit line
+                // position a bit closer
+                let frac = inter.frac - Fixed::from_int(4).div(attackrange);
+                let x = trace.x + trace.dx.mul(frac);
+                let y = trace.y + trace.dy.mul(frac);
+                let z = shootz + aimslope.mul(frac.mul(attackrange));
+
+                let f = &self.level.sectors[front];
+                if f.ceilingpic as i32 == self.skyflatnum {
+                    // don't shoot the sky!
+                    if z > f.ceilingheight {
+                        return false;
+                    }
+
+                    // it's a sky hack wall
+                    if back
+                        .is_some_and(|b| self.level.sectors[b].ceilingpic as i32 == self.skyflatnum)
+                    {
+                        return false;
+                    }
+                }
+
+                // Spawn bullet puffs.
+                self.spawn_puff(x, y, z);
+
+                // don't go any farther
+                return false;
+            }
+            Hit::Thing(th) => th,
+        };
+
+        // shoot a thing
+        if th == self.mv.shootthing {
+            // can't shoot self
+            return true;
+        }
+
+        let t = self.mo(th);
+        if t.flags & MF_SHOOTABLE == 0 {
+            // corpse or something
+            return true;
+        }
+
+        // check angles to see if the thing can be aimed at
+        let dist = attackrange.mul(inter.frac);
+        let thingtopslope = (t.z + t.height - shootz).div(dist);
+
+        if thingtopslope < aimslope {
+            // shot over the thing
+            return true;
+        }
+
+        let thingbottomslope = (t.z - shootz).div(dist);
+
+        if thingbottomslope > aimslope {
+            // shot under the thing
+            return true;
+        }
+
+        // hit thing
+        // position a bit closer
+        let frac = inter.frac - Fixed::from_int(10).div(attackrange);
+
+        let x = trace.x + trace.dx.mul(frac);
+        let y = trace.y + trace.dy.mul(frac);
+        let z = shootz + aimslope.mul(frac.mul(attackrange));
+
+        // Spawn bullet puffs or blod spots,
+        // depending on target type.
+        let damage = self.mv.la_damage;
+        if t.flags & MF_NOBLOOD != 0 {
+            self.spawn_puff(x, y, z);
+        } else {
+            self.spawn_blood(x, y, z, damage);
+        }
+
+        if damage != 0 {
+            let shootthing = self.mv.shootthing;
+            self.damage_mobj(th, Some(shootthing), Some(shootthing), damage);
+        }
+
+        // don't go any farther
+        false
+    }
+
+    /// `P_AimLineAttack`: returns the slope to aim at, and sets
+    /// `linetarget` to what would be hit.
+    pub fn aim_line_attack(&mut self, t1: ThinkerId, angle: Angle, distance: Fixed) -> Fixed {
+        let angle = angle.fine();
+        let (x, y, z, height) = {
+            let t = self.mo(t1);
+            (t.x, t.y, t.z, t.height)
+        };
+        self.mv.shootthing = t1;
+
+        let reach = distance.0 >> FRACBITS;
+        let x2 = x + Fixed(reach.wrapping_mul(fine_cosine(angle).0));
+        let y2 = y + Fixed(reach.wrapping_mul(fine_sine(angle).0));
+        self.mv.shootz = z + (height >> 1) + Fixed::from_int(8);
+
+        // can't shoot outside view angles
+        self.mv.topslope = Fixed(100 * FRACUNIT.0 / 160);
+        self.mv.bottomslope = Fixed(-100 * FRACUNIT.0 / 160);
+
+        self.mv.attackrange = distance;
+        self.mv.linetarget = None;
+
+        self.path_traverse(
+            x,
+            y,
+            x2,
+            y2,
+            PT_ADDLINES | PT_ADDTHINGS,
+            World::ptr_aim_traverse,
+        );
+
+        if self.mv.linetarget.is_some() {
+            return self.mv.aimslope;
+        }
+
+        Fixed::ZERO
+    }
+
+    /// `P_LineAttack`: if damage == 0, it is just a test trace that
+    /// will leave linetarget set.
+    pub fn line_attack(
+        &mut self,
+        t1: ThinkerId,
+        angle: Angle,
+        distance: Fixed,
+        slope: Fixed,
+        damage: i32,
+    ) {
+        let angle = angle.fine();
+        let (x, y, z, height) = {
+            let t = self.mo(t1);
+            (t.x, t.y, t.z, t.height)
+        };
+        self.mv.shootthing = t1;
+        self.mv.la_damage = damage;
+
+        let reach = distance.0 >> FRACBITS;
+        let x2 = x + Fixed(reach.wrapping_mul(fine_cosine(angle).0));
+        let y2 = y + Fixed(reach.wrapping_mul(fine_sine(angle).0));
+        self.mv.shootz = z + (height >> 1) + Fixed::from_int(8);
+        self.mv.attackrange = distance;
+        self.mv.aimslope = slope;
+
+        self.path_traverse(
+            x,
+            y,
+            x2,
+            y2,
+            PT_ADDLINES | PT_ADDTHINGS,
+            World::ptr_shoot_traverse,
+        );
+    }
+
+    //
+    // RADIUS ATTACK
+    //
+
+    /// `PIT_RadiusAttack`: "bombsource" is the creature that caused
+    /// the explosion at "bombspot".
+    fn pit_radius_attack(&mut self, thing: ThinkerId) -> bool {
+        let t = self.mo(thing);
+        if t.flags & MF_SHOOTABLE == 0 {
+            return true;
+        }
+
+        // Boss spider and cyborg
+        // take no damage from concussion.
+        if t.kind == MT_CYBORG || t.kind == MT_SPIDER {
+            return true;
+        }
+
+        let bombspot = self.mv.bombspot;
+        let spot = self.mo(bombspot);
+        let dx = (t.x - spot.x).abs();
+        let dy = (t.y - spot.y).abs();
+
+        let dist = if dx > dy { dx } else { dy };
+        let mut dist = (dist - t.radius).0 >> FRACBITS;
+
+        if dist < 0 {
+            dist = 0;
+        }
+
+        if dist >= self.mv.bombdamage {
+            // out of range
+            return true;
+        }
+
+        if self.check_sight(thing, bombspot) {
+            // must be in direct path
+            let (source, damage) = (self.mv.bombsource, self.mv.bombdamage - dist);
+            self.damage_mobj(thing, Some(bombspot), source, damage);
+        }
+
+        true
+    }
+
+    /// `P_RadiusAttack`: source is the creature that caused the
+    /// explosion at spot.
+    pub fn radius_attack(&mut self, spot: ThinkerId, source: Option<ThinkerId>, damage: i32) {
+        let dist = Fixed::from_int(damage) + MAXRADIUS;
+        let (sx, sy) = (self.mo(spot).x, self.mo(spot).y);
+        let (orgx, orgy) = (self.level.blockmap.orgx, self.level.blockmap.orgy);
+        let yh = (sy + dist - orgy).0 >> MAPBLOCKSHIFT;
+        let yl = (sy - dist - orgy).0 >> MAPBLOCKSHIFT;
+        let xh = (sx + dist - orgx).0 >> MAPBLOCKSHIFT;
+        let xl = (sx - dist - orgx).0 >> MAPBLOCKSHIFT;
+        self.mv.bombspot = spot;
+        self.mv.bombsource = source;
+        self.mv.bombdamage = damage;
+
+        for y in yl..=yh {
+            for x in xl..=xh {
+                self.block_things_iterator(x, y, World::pit_radius_attack);
+            }
+        }
     }
 
     //

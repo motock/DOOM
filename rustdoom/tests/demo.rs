@@ -1,16 +1,12 @@
-//! Plays the start of the three shareware demos and compares each tic
-//! with what the C game did.
+//! Plays the three shareware demos and compares every tic with what
+//! the C game did.
 //!
-//! `tests/demos/demoN.txt` hold the first 200 lines of the traces in
-//! `../traces`, written by linuxdoom-1.10 with `-trace`. A line is the
-//! tic, the level time, the random index, the number of things, a hash
-//! of every thing, and the player's position, angle, momentum, health,
-//! armor and counts.
-//!
-//! The simulation is not complete, so a demo agrees only until
-//! something happens that is not written yet: in all three, a monster
-//! sees the player. The numbers below are how many tics agree now;
-//! they may only go up.
+//! The C game, linuxdoom-1.10, wrote a line for each tic with `-trace`:
+//! the tic, the level time, the random index, the number of things, a
+//! hash of every thing, and the player's position, angle, momentum,
+//! health, armor and counts. The whole traces are in `../traces`,
+//! compressed; here are their first 200 lines (`tests/demos`), to show
+//! where a difference begins, and a hash of each whole trace.
 //!
 //! Needs the shareware `doom1.wad`; see `tests/shareware.rs`.
 
@@ -23,43 +19,42 @@ use rustdoom::rdata::{Pictures, RenderData};
 
 struct Expected {
     lump: &'static str,
-    trace: &'static str,
-    /// The map and the number of tics in the whole demo.
+    /// The first lines of the C game's trace.
+    start: &'static str,
     map: i32,
+    /// The number of tics in the demo, and so of lines in the trace.
     tics: usize,
-    /// How many tics the random index and every thing in the level
-    /// agree for.
-    things_agree: usize,
-    /// How many tics the player's position, angle and momentum agree
-    /// for.
-    player_agrees: usize,
+    /// FNV-1a of the whole trace of the C game, as text.
+    hash: u32,
+    /// Its last line.
+    last: &'static str,
 }
 
 const EXPECTED: [Expected; 3] = [
     Expected {
         lump: "DEMO1",
-        trace: include_str!("demos/demo1.txt"),
+        start: include_str!("demos/demo1.txt"),
         map: 5,
         tics: 5026,
-        things_agree: 47,
-        player_agrees: 109,
+        hash: 0xb911b90f,
+        last: "5025 5026 181 198 57c5478d 87385351 84364146 5767168 2514731840 0 0 0 0 36 61 7 1",
     },
     Expected {
         lump: "DEMO2",
-        trace: include_str!("demos/demo2.txt"),
+        start: include_str!("demos/demo2.txt"),
         map: 3,
         tics: 3836,
-        things_agree: 59,
-        player_agrees: 181,
+        hash: 0xf3ae662a,
+        last: "3835 3836 75 280 380c660d -9362093 -84944896 3145728 2688383391 0 0 0 0 0 41 14 0",
     },
     Expected {
         lump: "DEMO3",
-        trace: include_str!("demos/demo3.txt"),
+        start: include_str!("demos/demo3.txt"),
         map: 7,
         tics: 2134,
-        things_agree: 76,
-        // All of the saved lines; the whole trace agrees for 205.
-        player_agrees: 200,
+        hash: 0xabbf80da,
+        last:
+            "2133 2134 207 254 6bf11002 -91417116 -164628508 7340032 2593932736 0 0 0 0 68 20 9 0",
     },
 ];
 
@@ -76,7 +71,7 @@ fn agree(ours: &[String], theirs: &[&str], fields: std::ops::Range<usize>) -> us
 }
 
 #[test]
-fn demos_start_as_in_the_c_game() {
+fn demos_play_as_in_the_c_game() {
     let Some(wad) = shareware_wad() else { return };
     let data = RenderData::new(&wad).unwrap();
     let pictures = Pictures {
@@ -85,47 +80,44 @@ fn demos_start_as_in_the_c_game() {
     };
 
     for expected in &EXPECTED {
-        let demo = Demo::parse(
-            wad.lump_by_name(expected.lump).unwrap(),
-            GameMode::Shareware,
-        )
-        .unwrap();
-        assert_eq!(demo.settings.map, expected.map, "{}", expected.lump);
-        assert_eq!(demo.tics.len(), expected.tics, "{}", expected.lump);
+        let name = expected.lump;
+        let demo = Demo::parse(wad.lump_by_name(name).unwrap(), GameMode::Shareware).unwrap();
+        assert_eq!(demo.settings.map, expected.map, "{name}");
+        assert_eq!(demo.tics.len(), expected.tics, "{name}");
 
-        let theirs: Vec<&str> = expected.trace.lines().collect();
-        let mut world = World::new(&wad, &pictures, demo.settings.clone()).unwrap();
+        let mut world = World::new(&wad, &pictures, demo.settings).unwrap();
         let mut ours = Vec::new();
-        for (gametic, cmds) in demo.tics.iter().take(theirs.len()).enumerate() {
+        for (gametic, cmds) in demo.tics.iter().enumerate() {
             world.run_demo_tic(cmds);
             ours.push(world.trace_line(gametic as i32));
         }
 
-        // tic and level time
+        // Nothing was wanted that is not written yet.
+        assert_eq!(world.unported, [], "{name}");
+
+        // The start, line by line, so that a failure says where.
+        let theirs: Vec<&str> = expected.start.lines().collect();
+        let same = agree(&ours, &theirs, 0..17);
         assert_eq!(
-            agree(&ours, &theirs, 0..2),
+            same,
             theirs.len(),
-            "{}",
-            expected.lump
+            "{name}: tic {same} differs\n ours   {}\n theirs {}",
+            ours[same.min(ours.len() - 1)],
+            theirs[same.min(theirs.len() - 1)]
         );
 
-        // random index, number of things and their hash
-        let things = agree(&ours, &theirs, 2..5);
-        // x, y, z, angle, momx, momy, momz
-        let player = agree(&ours, &theirs, 5..12);
-        eprintln!(
-            "{}: things agree for {things} tics, the player for {player}",
-            expected.lump
+        // The whole of it.
+        assert_eq!(
+            ours.last().map(String::as_str),
+            Some(expected.last),
+            "{name}: last tic"
         );
-        assert!(
-            things >= expected.things_agree,
-            "{}: {things}",
-            expected.lump
-        );
-        assert!(
-            player >= expected.player_agrees,
-            "{}: {player}",
-            expected.lump
-        );
+        let mut hash: u32 = 2166136261;
+        for line in &ours {
+            for byte in line.bytes().chain([b'\n']) {
+                hash = (hash ^ byte as u32).wrapping_mul(16777619);
+            }
+        }
+        assert_eq!(hash, expected.hash, "{name}: hash of the whole trace");
     }
 }

@@ -1,6 +1,6 @@
 //! Things in the map, after `p_mobj.h` and `p_mobj.c`.
 
-use super::map::aprox_distance;
+use super::map::{aprox_distance, MELEERANGE};
 use super::player::CF_NOMOMENTUM;
 use super::thinker::ThinkerId;
 use super::World;
@@ -8,7 +8,8 @@ use crate::angle::{Angle, ANG45};
 use crate::fixed::{Fixed, FRACUNIT};
 use crate::info::*;
 use crate::level::MapThing;
-use crate::render::point_in_subsector;
+use crate::render::{point_in_subsector, point_to_angle2};
+use crate::tables::{fine_cosine, fine_sine};
 
 /// Asks `spawn_mobj` to put the thing on the floor.
 pub const ONFLOORZ: Fixed = Fixed::MIN;
@@ -648,5 +649,157 @@ impl World {
 
         // pull it from the que
         self.iquetail = (self.iquetail + 1) & (ITEMQUESIZE - 1);
+    }
+
+    //
+    // GAME SPAWN FUNCTIONS
+    //
+
+    /// `P_SpawnPuff`
+    pub(super) fn spawn_puff(&mut self, x: Fixed, y: Fixed, z: Fixed) {
+        let z = z + Fixed((self.rng.p_random() - self.rng.p_random()) << 10);
+
+        let th = self.spawn_mobj(x, y, z, MT_PUFF);
+        let random = self.rng.p_random() & 3;
+        let t = self.thinkers.mobj_mut(th);
+        t.momz = FRACUNIT;
+        t.tics -= random;
+
+        if t.tics < 1 {
+            t.tics = 1;
+        }
+
+        // don't make punches spark on the wall
+        if self.mv.attackrange == MELEERANGE {
+            self.set_mobj_state(th, S_PUFF3);
+        }
+    }
+
+    /// `P_SpawnBlood`
+    pub(super) fn spawn_blood(&mut self, x: Fixed, y: Fixed, z: Fixed, damage: i32) {
+        let z = z + Fixed((self.rng.p_random() - self.rng.p_random()) << 10);
+        let th = self.spawn_mobj(x, y, z, MT_BLOOD);
+        let random = self.rng.p_random() & 3;
+        let t = self.thinkers.mobj_mut(th);
+        t.momz = Fixed(FRACUNIT.0 * 2);
+        t.tics -= random;
+
+        if t.tics < 1 {
+            t.tics = 1;
+        }
+
+        if (9..=12).contains(&damage) {
+            self.set_mobj_state(th, S_BLOOD2);
+        } else if damage < 9 {
+            self.set_mobj_state(th, S_BLOOD3);
+        }
+    }
+
+    /// `P_CheckMissileSpawn`: moves the missile forward a bit and
+    /// possibly explodes it right there.
+    fn check_missile_spawn(&mut self, th: ThinkerId) {
+        let random = self.rng.p_random() & 3;
+        let t = self.thinkers.mobj_mut(th);
+        t.tics -= random;
+        if t.tics < 1 {
+            t.tics = 1;
+        }
+
+        // move a little forward so an angle can
+        // be computed if it immediately explodes
+        t.x += t.momx >> 1;
+        t.y += t.momy >> 1;
+        t.z += t.momz >> 1;
+        let (x, y) = (t.x, t.y);
+
+        if !self.try_move(th, x, y) {
+            self.explode_missile(th);
+        }
+    }
+
+    /// `P_SpawnMissile`
+    pub(super) fn spawn_missile(
+        &mut self,
+        source: ThinkerId,
+        dest: ThinkerId,
+        kind: usize,
+    ) -> ThinkerId {
+        let (sx, sy, sz) = {
+            let s = self.thinkers.mobj(source);
+            (s.x, s.y, s.z)
+        };
+        let (dx, dy, dz, shadow) = {
+            let d = self.thinkers.mobj(dest);
+            (d.x, d.y, d.z, d.flags & MF_SHADOW != 0)
+        };
+
+        let th = self.spawn_mobj(sx, sy, sz + Fixed::from_int(4 * 8), kind);
+
+        let mut an = point_to_angle2(sx, sy, dx, dy);
+
+        // fuzzy player
+        if shadow {
+            an += Angle(((self.rng.p_random() - self.rng.p_random()) << 20) as u32);
+        }
+
+        let t = self.thinkers.mobj_mut(th);
+        // where it came from
+        t.target = Some(source);
+        t.angle = an;
+        let speed = t.info().speed;
+        t.momx = Fixed(speed).mul(fine_cosine(an.fine()));
+        t.momy = Fixed(speed).mul(fine_sine(an.fine()));
+
+        let mut dist = aprox_distance(dx - sx, dy - sy).0 / speed;
+
+        if dist < 1 {
+            dist = 1;
+        }
+
+        t.momz = Fixed((dz - sz).0 / dist);
+        self.check_missile_spawn(th);
+
+        th
+    }
+
+    /// `P_SpawnPlayerMissile`: tries to aim at a nearby monster
+    pub(super) fn spawn_player_missile(&mut self, source: ThinkerId, kind: usize) {
+        // see which target is to be aimed at
+        let range = Fixed::from_int(16 * 64);
+        let start = self.thinkers.mobj(source).angle;
+        let mut an = start;
+        let mut slope = self.aim_line_attack(source, an, range);
+
+        if self.mv.linetarget.is_none() {
+            an += Angle(1 << 26);
+            slope = self.aim_line_attack(source, an, range);
+
+            if self.mv.linetarget.is_none() {
+                an -= Angle(2 << 26);
+                slope = self.aim_line_attack(source, an, range);
+            }
+
+            if self.mv.linetarget.is_none() {
+                an = start;
+                slope = Fixed::ZERO;
+            }
+        }
+
+        let (x, y, z) = {
+            let s = self.thinkers.mobj(source);
+            (s.x, s.y, s.z + Fixed::from_int(4 * 8))
+        };
+
+        let th = self.spawn_mobj(x, y, z, kind);
+
+        let t = self.thinkers.mobj_mut(th);
+        t.target = Some(source);
+        t.angle = an;
+        let speed = Fixed(t.info().speed);
+        t.momx = speed.mul(fine_cosine(an.fine()));
+        t.momy = speed.mul(fine_sine(an.fine()));
+        t.momz = speed.mul(slope);
+
+        self.check_missile_spawn(th);
     }
 }

@@ -352,8 +352,6 @@ impl World {
 
     /// `P_ShootSpecialLine` - IMPACT SPECIALS: called when a thing
     /// shoots a special line.
-    // Waits for the weapons, which are not written yet.
-    #[allow(dead_code)]
     pub(super) fn shoot_special_line(&mut self, thing: ThinkerId, line: usize) {
         let special = self.level.lines[line].special;
 

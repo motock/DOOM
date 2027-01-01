@@ -1,17 +1,21 @@
 //! The weapon in the player's hands, after `p_pspr.c`.
 //!
-//! So far the weapon comes up, bobs, goes down and is changed. Firing
-//! starts the attack states, but they do nothing yet.
+//! The weapon comes up, bobs, fires, goes down and is changed.
 
+use super::map::{MELEERANGE, MISSILERANGE};
 use super::player::*;
+use super::thinker::ThinkerId;
 use super::user::BT_ATTACK;
 use super::{GameMode, World};
-use crate::angle::{FINEANGLES, FINEMASK};
+use crate::angle::{Angle, ANG180, ANG90, FINEANGLES, FINEMASK};
 use crate::fixed::Fixed;
 use crate::fixed::FRACUNIT;
 use crate::info::*;
+use crate::render::point_to_angle2;
 use crate::tables::{fine_cosine, fine_sine};
 
+/// The cells one shot of the BFG takes.
+const BFGCELLS: i32 = 40;
 const LOWERSPEED: Fixed = Fixed::from_int(6);
 const RAISESPEED: Fixed = Fixed::from_int(6);
 const WEAPONBOTTOM: Fixed = Fixed::from_int(128);
@@ -65,7 +69,21 @@ impl World {
             Action::Light0 => self.players[player].extralight = 0,
             Action::Light1 => self.players[player].extralight = 1,
             Action::Light2 => self.players[player].extralight = 2,
-            _ => self.unported("a weapon's action"),
+            Action::ReFire | Action::CloseShotgun2 => self.a_refire_weapon(player),
+            Action::CheckReload => _ = self.check_ammo(player),
+            Action::GunFlash => self.a_gun_flash(player),
+            Action::Punch => self.a_punch(player),
+            Action::Saw => self.a_saw(player),
+            Action::FireMissile => self.a_fire_missile(player, 1, MT_ROCKET),
+            Action::FireBFG => self.a_fire_missile(player, BFGCELLS, MT_BFG),
+            Action::FirePlasma => self.a_fire_plasma(player),
+            Action::FirePistol => self.a_fire_bullets(player, 1, 0),
+            Action::FireShotgun => self.a_fire_bullets(player, 7, 0),
+            Action::FireShotgun2 => self.a_fire_shotgun2(player),
+            Action::FireCGun => self.a_fire_cgun(player, position),
+            // These only make a sound.
+            Action::BFGsound | Action::OpenShotgun2 | Action::LoadShotgun2 => {}
+            other => panic!("not a weapon's action: {other:?}"),
         }
     }
 
@@ -290,5 +308,243 @@ impl World {
         let flash = &mut self.players[player].psprites[PS_FLASH];
         flash.sx = weapon.sx;
         flash.sy = weapon.sy;
+    }
+
+    /// `A_ReFire`: the player can re-fire the weapon without lowering
+    /// it entirely.
+    fn a_refire_weapon(&mut self, player: usize) {
+        let p = &mut self.players[player];
+
+        // check for fire
+        //  (if a weaponchange is pending, let it go through instead)
+        if p.cmd.buttons & BT_ATTACK != 0 && p.pendingweapon == WP_NOCHANGE && p.health != 0 {
+            p.refire += 1;
+            self.fire_weapon(player);
+        } else {
+            p.refire = 0;
+            self.check_ammo(player);
+        }
+    }
+
+    /// The body of the player.
+    fn body(&self, player: usize) -> ThinkerId {
+        self.players[player].mo.expect("a player has a body")
+    }
+
+    /// Starts the muzzle flash of the weapon in hand, some states on.
+    fn flash(&mut self, player: usize, offset: usize) {
+        let state = WEAPONINFO[self.players[player].readyweapon].flashstate + offset;
+        self.set_psprite(player, PS_FLASH, state);
+    }
+
+    /// Takes ammunition for the weapon in hand.
+    fn use_ammo(&mut self, player: usize, count: i32) {
+        let ammo = WEAPONINFO[self.players[player].readyweapon].ammo;
+        self.players[player].ammo[ammo] -= count;
+    }
+
+    /// `A_GunFlash`
+    fn a_gun_flash(&mut self, player: usize) {
+        let mo = self.body(player);
+        self.set_mobj_state(mo, S_PLAY_ATK2);
+        self.flash(player, 0);
+    }
+
+    //
+    // WEAPON ATTACKS
+    //
+
+    /// `A_Punch`
+    fn a_punch(&mut self, player: usize) {
+        let mo = self.body(player);
+        let mut damage = (self.rng.p_random() % 10 + 1) << 1;
+
+        if self.players[player].powers[PW_STRENGTH] != 0 {
+            damage *= 10;
+        }
+
+        let mut angle = self.thinkers.mobj(mo).angle;
+        angle += Angle(((self.rng.p_random() - self.rng.p_random()) << 18) as u32);
+        let slope = self.aim_line_attack(mo, angle, MELEERANGE);
+        self.line_attack(mo, angle, MELEERANGE, slope, damage);
+
+        // turn to face target
+        if let Some(target) = self.mv.linetarget {
+            let (tx, ty) = (self.thinkers.mobj(target).x, self.thinkers.mobj(target).y);
+            let m = self.thinkers.mobj_mut(mo);
+            m.angle = point_to_angle2(m.x, m.y, tx, ty);
+        }
+    }
+
+    /// `A_Saw`
+    fn a_saw(&mut self, player: usize) {
+        let mo = self.body(player);
+        let damage = 2 * (self.rng.p_random() % 10 + 1);
+        let mut angle = self.thinkers.mobj(mo).angle;
+        angle += Angle(((self.rng.p_random() - self.rng.p_random()) << 18) as u32);
+
+        // use meleerange + 1 se the puff doesn't skip the flash
+        let range = MELEERANGE + Fixed(1);
+        let slope = self.aim_line_attack(mo, angle, range);
+        self.line_attack(mo, angle, range, slope, damage);
+
+        let Some(target) = self.mv.linetarget else {
+            return;
+        };
+
+        // turn to face target
+        let (tx, ty) = (self.thinkers.mobj(target).x, self.thinkers.mobj(target).y);
+        let m = self.thinkers.mobj_mut(mo);
+        let angle = point_to_angle2(m.x, m.y, tx, ty);
+        let turn = Angle(ANG90.0 / 20);
+        let snap = Angle(ANG90.0 / 21);
+        if (angle - m.angle).0 > ANG180.0 {
+            // The original compares with a twentieth of minus a
+            // quarter turn, which this never is below.
+            if (angle - m.angle).0 < ANG90.0.wrapping_neg() / 20 {
+                m.angle = angle + snap;
+            } else {
+                m.angle -= turn;
+            }
+        } else if (angle - m.angle).0 > turn.0 {
+            m.angle = angle - snap;
+        } else {
+            m.angle += turn;
+        }
+        m.flags |= MF_JUSTATTACKED;
+    }
+
+    /// `A_FireMissile` and `A_FireBFG`
+    fn a_fire_missile(&mut self, player: usize, ammo: i32, kind: usize) {
+        self.use_ammo(player, ammo);
+        let mo = self.body(player);
+        self.spawn_player_missile(mo, kind);
+    }
+
+    /// `A_FirePlasma`
+    fn a_fire_plasma(&mut self, player: usize) {
+        self.use_ammo(player, 1);
+
+        let offset = (self.rng.p_random() & 1) as usize;
+        self.flash(player, offset);
+
+        let mo = self.body(player);
+        self.spawn_player_missile(mo, MT_PLASMA);
+    }
+
+    /// `P_BulletSlope`: sets a slope so a near miss is at aproximately
+    /// the height of the intended target
+    fn bullet_slope(&mut self, mo: ThinkerId) {
+        // see which target is to be aimed at
+        let range = Fixed::from_int(16 * 64);
+        let mut an = self.thinkers.mobj(mo).angle;
+        self.bulletslope = self.aim_line_attack(mo, an, range);
+
+        if self.mv.linetarget.is_none() {
+            an += Angle(1 << 26);
+            self.bulletslope = self.aim_line_attack(mo, an, range);
+            if self.mv.linetarget.is_none() {
+                an -= Angle(2 << 26);
+                self.bulletslope = self.aim_line_attack(mo, an, range);
+            }
+        }
+    }
+
+    /// `P_GunShot`
+    fn gun_shot(&mut self, mo: ThinkerId, accurate: bool) {
+        let damage = 5 * (self.rng.p_random() % 3 + 1);
+        let mut angle = self.thinkers.mobj(mo).angle;
+
+        if !accurate {
+            angle += Angle(((self.rng.p_random() - self.rng.p_random()) << 18) as u32);
+        }
+
+        self.line_attack(mo, angle, MISSILERANGE, self.bulletslope, damage);
+    }
+
+    /// `A_FirePistol` and `A_FireShotgun`: one shot that is true if
+    /// it is the first, or several that scatter.
+    fn a_fire_bullets(&mut self, player: usize, shots: i32, flash: usize) {
+        let mo = self.body(player);
+        self.set_mobj_state(mo, S_PLAY_ATK2);
+        self.use_ammo(player, 1);
+        self.flash(player, flash);
+
+        self.bullet_slope(mo);
+
+        if shots == 1 {
+            let accurate = self.players[player].refire == 0;
+            self.gun_shot(mo, accurate);
+        } else {
+            for _ in 0..shots {
+                self.gun_shot(mo, false);
+            }
+        }
+    }
+
+    /// `A_FireShotgun2`
+    fn a_fire_shotgun2(&mut self, player: usize) {
+        let mo = self.body(player);
+        self.set_mobj_state(mo, S_PLAY_ATK2);
+        self.use_ammo(player, 2);
+        self.flash(player, 0);
+
+        self.bullet_slope(mo);
+
+        for _ in 0..20 {
+            let damage = 5 * (self.rng.p_random() % 3 + 1);
+            let mut angle = self.thinkers.mobj(mo).angle;
+            angle += Angle(((self.rng.p_random() - self.rng.p_random()) << 19) as u32);
+            let slope = self.bulletslope + Fixed((self.rng.p_random() - self.rng.p_random()) << 5);
+            self.line_attack(mo, angle, MISSILERANGE, slope, damage);
+        }
+    }
+
+    /// `A_FireCGun`
+    fn a_fire_cgun(&mut self, player: usize, position: usize) {
+        let ammo = WEAPONINFO[self.players[player].readyweapon].ammo;
+        if self.players[player].ammo[ammo] == 0 {
+            return;
+        }
+
+        let state = self.players[player].psprites[position]
+            .state
+            .expect("a firing weapon has a state");
+        // The flash follows the barrel: one of two.
+        self.a_fire_bullets(player, 1, state.wrapping_sub(S_CHAIN1));
+    }
+
+    /// `A_BFGSpray`: spawn a BFG explosion on every monster in view
+    pub(super) fn a_bfg_spray(&mut self, mo: ThinkerId) {
+        let (angle, source) = {
+            let m = self.thinkers.mobj(mo);
+            (m.angle, m.target.expect("A_BFGSpray: nobody fired it"))
+        };
+
+        // offset angles from its attack angle
+        for i in 0..40u32 {
+            let an = angle - Angle(ANG90.0 / 2) + Angle((ANG90.0 / 40).wrapping_mul(i));
+
+            // mo->target is the originator (player)
+            //  of the missile
+            self.aim_line_attack(source, an, Fixed::from_int(16 * 64));
+
+            let Some(target) = self.mv.linetarget else {
+                continue;
+            };
+
+            let (x, y, z) = {
+                let t = self.thinkers.mobj(target);
+                (t.x, t.y, t.z + (t.height >> 2))
+            };
+            self.spawn_mobj(x, y, z, MT_EXTRABFG);
+
+            let mut damage = 0;
+            for _ in 0..15 {
+                damage += (self.rng.p_random() & 7) + 1;
+            }
+
+            self.damage_mobj(target, Some(source), Some(source), damage);
+        }
     }
 }

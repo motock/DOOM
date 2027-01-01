@@ -10,6 +10,7 @@
 pub mod ceiling;
 pub mod demo;
 pub mod doors;
+mod enemy;
 pub mod floor;
 mod inter;
 pub mod lights;
@@ -18,6 +19,7 @@ pub mod mobj;
 pub mod plats;
 pub mod player;
 mod pspr;
+mod sight;
 pub mod spec;
 pub mod switch;
 mod telept;
@@ -163,6 +165,11 @@ pub struct World {
     /// Set when the level has been left.
     pub exit: Option<spec::Exit>,
 
+    /// Who made the noise that is spreading through the sectors.
+    pub soundtarget: Option<ThinkerId>,
+    /// The slope the player's bullets fly at.
+    pub bulletslope: Fixed,
+
     /// What the game wanted that is not written yet, with the level
     /// time it was first wanted at.
     pub unported: Vec<(&'static str, i32)>,
@@ -233,6 +240,8 @@ impl World {
             activeplats: [None; plats::MAXPLATS],
             activeceilings: [None; ceiling::MAXCEILINGS],
             exit: None,
+            soundtarget: None,
+            bulletslope: Fixed::ZERO,
             unported: Vec::new(),
             leveltime: 0,
             totalkills: 0,

@@ -87,6 +87,13 @@ pub struct Sector {
     /// The thinker moving this sector's floor or ceiling, if one is:
     /// a slot in the list of thinkers of the game being played.
     pub specialdata: Option<usize>,
+    /// How far a noise has come into this sector: 0 not at all, 1
+    /// freely, 2 through one line that blocks sound.
+    pub soundtraversed: i32,
+    /// The thing that made the noise, a slot in the list of thinkers.
+    pub soundtarget: Option<usize>,
+    /// Marks the sector as seen in the sweep with this number.
+    pub validcount: i32,
 }
 
 /// One side of a line: what the wall looks like.
@@ -328,6 +335,9 @@ fn load_sectors(data: &[u8], pictures: &impl PictureLookup) -> Result<Vec<Sector
                 blockbox: [0; 4],
                 lines: Vec::new(),
                 specialdata: None,
+                soundtraversed: 0,
+                soundtarget: None,
+                validcount: 0,
             })
         })
         .collect()
