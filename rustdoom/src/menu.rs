@@ -1613,6 +1613,7 @@ pub fn process_event(menu: &mut Menu, game: &mut Game, ev: Event, time: i32) -> 
     menu.chat_on = game.hud.chat_on;
     let eaten = menu.responder(game, ev, time);
     game.hud.show_messages = menu.show_messages != 0;
+    game.input.controls.mouse_sensitivity = menu.mouse_sensitivity;
     if std::mem::take(&mut menu.message_important) {
         game.hud.message_important = true;
     }

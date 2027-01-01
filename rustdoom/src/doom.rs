@@ -10,9 +10,10 @@
 
 use std::collections::VecDeque;
 
-use crate::game::{Event, Game, GameAction, GameState};
+use crate::game::{Controls, Event, Game, GameAction, GameState};
 use crate::hud::View;
 use crate::menu::{process_event, Menu, Request};
+use crate::misc::settings::Settings;
 use crate::misc::write_file;
 use crate::play::player::{PlayerState, TicCmd, MAXPLAYERS};
 use crate::play::sound::SoundEvent;
@@ -113,6 +114,82 @@ impl<'a> Doom<'a> {
         doom.set_palette(0)?;
         doom.start_title();
         Ok(doom)
+    }
+
+    /// Makes the settings of the last run those of this one, as
+    /// `M_LoadDefaults` does before anything is set up.
+    pub fn apply_settings(&mut self, settings: &Settings) -> Result<(), WadError> {
+        let number = |name| settings.number(name);
+        let key = |name| settings.number(name) as usize;
+
+        self.menu.sfx_volume = number("sfx_volume");
+        self.menu.music_volume = number("music_volume");
+        self.menu.show_messages = number("show_messages");
+        self.menu.mouse_sensitivity = number("mouse_sensitivity");
+        self.menu.detail_level = number("detaillevel");
+        self.menu.set_screenblocks(number("screenblocks"));
+        self.menu.usegamma = key("usegamma");
+
+        self.game.set_sfx_volume(self.menu.sfx_volume);
+        self.game.hud.show_messages = self.menu.show_messages != 0;
+        for (text, kept) in self
+            .game
+            .hud
+            .chat_macros
+            .iter_mut()
+            .zip(&settings.chat_macros)
+        {
+            // Every message of the game stays for the whole run.
+            if text.as_bytes() != kept {
+                *text = String::from_utf8_lossy(kept).into_owned().leak();
+            }
+        }
+        self.game.input.controls = Controls {
+            key_right: key("key_right"),
+            key_left: key("key_left"),
+            key_up: key("key_up"),
+            key_down: key("key_down"),
+            key_strafeleft: key("key_strafeleft"),
+            key_straferight: key("key_straferight"),
+            key_fire: key("key_fire"),
+            key_use: key("key_use"),
+            key_strafe: key("key_strafe"),
+            key_speed: key("key_speed"),
+            key_up2: key("key_up2"),
+            key_down2: key("key_down2"),
+            key_strafeleft2: key("key_strafeleft2"),
+            key_straferight2: key("key_straferight2"),
+            key_use2: key("key_use2"),
+            mouse_move: number("mouse_move") != 0,
+            mousebfire: number("mouseb_fire"),
+            mousebstrafe: number("mouseb_strafe"),
+            mousebforward: number("mouseb_forward"),
+            joybfire: number("joyb_fire"),
+            joybstrafe: number("joyb_strafe"),
+            joybuse: number("joyb_use"),
+            joybspeed: number("joyb_speed"),
+            mouse_sensitivity: number("mouse_sensitivity"),
+        };
+
+        self.setsizeneeded = true;
+        self.set_palette(0)
+    }
+
+    /// Writes what the menu can change into the settings, to be kept
+    /// for the next run.
+    pub fn store_settings(&self, settings: &mut Settings) {
+        for (name, value) in [
+            ("sfx_volume", self.menu.sfx_volume),
+            ("music_volume", self.menu.music_volume),
+            ("show_messages", self.menu.show_messages),
+            ("mouse_sensitivity", self.menu.mouse_sensitivity),
+            ("detaillevel", self.menu.detail_level),
+            ("screenblocks", self.menu.screenblocks),
+            ("usegamma", self.menu.usegamma as i32),
+        ] {
+            let taken = settings.set_number(name, value);
+            debug_assert!(taken, "{name} {value}");
+        }
     }
 
     /// `I_SetPalette` with one of the palettes of the PLAYPAL lump.
