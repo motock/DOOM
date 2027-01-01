@@ -420,22 +420,7 @@ impl World {
         // turn to face target
         let (tx, ty) = (self.thinkers.mobj(target).x, self.thinkers.mobj(target).y);
         let m = self.thinkers.mobj_mut(mo);
-        let angle = point_to_angle2(m.x, m.y, tx, ty);
-        let turn = Angle(ANG90.0 / 20);
-        let snap = Angle(ANG90.0 / 21);
-        if (angle - m.angle).0 > ANG180.0 {
-            // The original compares with a twentieth of minus a
-            // quarter turn, which this never is below.
-            if (angle - m.angle).0 < ANG90.0.wrapping_neg() / 20 {
-                m.angle = angle + snap;
-            } else {
-                m.angle -= turn;
-            }
-        } else if (angle - m.angle).0 > turn.0 {
-            m.angle = angle - snap;
-        } else {
-            m.angle += turn;
-        }
+        m.angle = saw_turn(m.angle, point_to_angle2(m.x, m.y, tx, ty));
         m.flags |= MF_JUSTATTACKED;
     }
 
@@ -576,5 +561,76 @@ impl World {
 
             self.damage_mobj(target, Some(source), Some(source), damage);
         }
+    }
+}
+
+/// Where the saw turns the player who looks along `facing` and has
+/// hit something in the direction `angle`: the end of `A_Saw`.
+fn saw_turn(facing: Angle, angle: Angle) -> Angle {
+    let turn = Angle(ANG90.0 / 20);
+    let snap = Angle(ANG90.0 / 21);
+    // `-ANG90/20` in the original: divided as a signed number, and
+    // only then compared as an unsigned one.
+    let minus_turn = (-(ANG90.0 as i32) / 20) as u32;
+
+    let diff = (angle - facing).0;
+    if diff > ANG180.0 {
+        if diff < minus_turn {
+            angle + snap
+        } else {
+            facing - turn
+        }
+    } else if diff > turn.0 {
+        angle - snap
+    } else {
+        facing + turn
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FACING: Angle = Angle(0x1234_5678);
+    const TURN: Angle = Angle(0x4000_0000 / 20);
+    const SNAP: Angle = Angle(0x4000_0000 / 21);
+
+    fn turned(diff: u32) -> Angle {
+        saw_turn(FACING, FACING + Angle(diff))
+    }
+
+    #[test]
+    fn the_saw_snaps_to_a_target_far_to_the_right() {
+        assert_eq!(turned(0x9000_0000), FACING + Angle(0x9000_0000) + SNAP);
+    }
+
+    #[test]
+    fn the_saw_turns_away_from_a_target_a_little_to_the_right() {
+        assert_eq!(turned(0xffff_ffff), FACING - TURN);
+    }
+
+    #[test]
+    fn the_saw_snaps_to_a_target_far_to_the_left() {
+        let diff = TURN + Angle(1);
+        assert_eq!(turned(diff.0), FACING + diff - SNAP);
+    }
+
+    #[test]
+    fn the_saw_turns_past_a_target_a_little_to_the_left() {
+        assert_eq!(turned(0), FACING + TURN);
+        assert_eq!(turned(TURN.0), FACING + TURN);
+    }
+
+    #[test]
+    fn exactly_half_a_turn_counts_as_left() {
+        assert_eq!(turned(0x8000_0000), FACING + Angle(0x8000_0000) - SNAP);
+        assert_eq!(turned(0x8000_0001), FACING + Angle(0x8000_0001) + SNAP);
+    }
+
+    #[test]
+    fn the_edge_to_the_right_is_a_twentieth_of_a_quarter_turn() {
+        // -ANG90/20 as the C game sees it.
+        assert_eq!(turned(0xfccc_cccc), FACING + Angle(0xfccc_cccc) + SNAP);
+        assert_eq!(turned(0xfccc_cccd), FACING - TURN);
     }
 }
