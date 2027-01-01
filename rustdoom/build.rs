@@ -1,11 +1,12 @@
-//! Takes the words of the finale from the C game's `d_englsh.h`, so
-//! that they stay in the one place they have in this repository.
+//! Takes the words of the finale, the menus and the status bar from the C game's
+//! `d_englsh.h` and `dstrings.c`, so that they stay in the one place
+//! they have in this repository.
 
 use std::env;
 use std::fs;
 use std::path::Path;
 
-const NAMES: [&str; 27] = [
+const FINALE: [&str; 27] = [
     "E1TEXT",
     "E2TEXT",
     "E3TEXT",
@@ -35,59 +36,191 @@ const NAMES: [&str; 27] = [
     "CC_HERO",
 ];
 
-/// The string literals of a line of C, still with their escapes.
-fn literals(line: &str, out: &mut String) {
-    let mut inside = false;
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '"' => inside = !inside,
-            '\\' if inside => {
-                out.push(c);
-                out.extend(chars.next());
+const MENU: [&str; 20] = [
+    "LOADNET",
+    "QLOADNET",
+    "QSAVESPOT",
+    "SAVEDEAD",
+    "QSPROMPT",
+    "QLPROMPT",
+    "NEWGAME",
+    "NIGHTMARE",
+    "SWSTRING",
+    "MSGOFF",
+    "MSGON",
+    "NETEND",
+    "ENDGAME",
+    "DOSY",
+    "GAMMALVL0",
+    "GAMMALVL1",
+    "GAMMALVL2",
+    "GAMMALVL3",
+    "GAMMALVL4",
+    "EMPTYSTRING",
+];
+
+const STATUS: [&str; 12] = [
+    "STSTR_MUS",
+    "STSTR_NOMUS",
+    "STSTR_DQDON",
+    "STSTR_DQDOFF",
+    "STSTR_KFAADDED",
+    "STSTR_FAADDED",
+    "STSTR_NCON",
+    "STSTR_NCOFF",
+    "STSTR_BEHOLD",
+    "STSTR_BEHOLDX",
+    "STSTR_CHOPPERS",
+    "STSTR_CLEV",
+];
+
+/// The lines of a C file without their `//` comments, which are only
+/// looked for outside strings.
+fn lines_of(path: &Path) -> Vec<String> {
+    println!("cargo:rerun-if-changed={}", path.display());
+    let source = fs::read_to_string(path)
+        .unwrap_or_else(|err| panic!("the build needs {}: {err}", path.display()));
+    source
+        .lines()
+        .map(|line| {
+            let mut inside = false;
+            let mut before = '\0';
+            for (at, c) in line.char_indices() {
+                match c {
+                    '"' if before != '\\' => inside = !inside,
+                    '/' if !inside && before == '/' => return line[..at - 1].to_string(),
+                    _ => {}
+                }
+                before = if before == '\\' && c == '\\' { '\0' } else { c };
             }
-            _ if inside => out.push(c),
-            _ => {}
+            line.to_string()
+        })
+        .collect()
+}
+
+/// The text a `#define` stands for, on one line.
+fn definition(lines: &[String], name: &str) -> Option<String> {
+    let start = lines.iter().position(|line| {
+        let mut words = line.split_whitespace();
+        words.next() == Some("#define") && words.next() == Some(name)
+    })?;
+
+    // The definition goes on while lines end with a backslash.
+    let mut body = String::new();
+    let mut at = start;
+    loop {
+        let line = lines[at].trim_end();
+        let rest = if at == start {
+            line.split_once(name).map_or("", |(_, rest)| rest)
+        } else {
+            line
+        };
+        let more = rest.ends_with('\\');
+        body.push_str(rest.strip_suffix('\\').unwrap_or(rest));
+        body.push(' ');
+        if !more {
+            return Some(body);
+        }
+        at += 1;
+    }
+}
+
+/// Puts together the string literals of a piece of C, still with
+/// their escapes, and what the names between them stand for.
+fn expand(lines: &[String], code: &str, out: &mut String) {
+    let mut chars = code.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '"' {
+            while let Some(c) = chars.next() {
+                match c {
+                    '"' => break,
+                    '\\' => {
+                        out.push(c);
+                        out.extend(chars.next());
+                    }
+                    _ => out.push(c),
+                }
+            }
+        } else if c.is_ascii_alphabetic() || c == '_' {
+            let mut name = String::from(c);
+            while let Some(&c) = chars.peek() {
+                if !(c.is_ascii_alphanumeric() || c == '_') {
+                    break;
+                }
+                name.push(c);
+                chars.next();
+            }
+            let body = definition(lines, &name).unwrap_or_else(|| panic!("{name} is not defined"));
+            expand(lines, &body, out);
         }
     }
 }
 
-fn main() {
-    let header = Path::new("../linuxdoom-1.10/d_englsh.h");
-    println!("cargo:rerun-if-changed={}", header.display());
-    let source = fs::read_to_string(header)
-        .unwrap_or_else(|err| panic!("the finale needs {}: {err}", header.display()));
-    let lines: Vec<&str> = source.lines().collect();
-
+fn constants(lines: &[String], names: &[&str]) -> String {
     let mut out = String::new();
-    for name in NAMES {
-        let start = lines
-            .iter()
-            .position(|line| {
-                let mut words = line.split_whitespace();
-                words.next() == Some("#define") && words.next() == Some(name)
-            })
-            .unwrap_or_else(|| panic!("{name} is not in {}", header.display()));
-
-        // The definition goes on while lines end with a backslash.
+    for name in names {
         let mut text = String::new();
-        let mut at = start;
-        loop {
-            let line = lines[at].trim_end();
-            let rest = if at == start {
-                line.split_once(name).map_or("", |(_, rest)| rest)
-            } else {
-                line
-            };
-            literals(rest, &mut text);
-            if !line.ends_with('\\') {
-                break;
-            }
-            at += 1;
-        }
+        expand(lines, name, &mut text);
         out.push_str(&format!("pub const {name}: &str = \"{text}\";\n"));
     }
+    out
+}
+
+/// The entries of the table `endmsg` in `dstrings.c`.
+fn quit_messages(strings: &[String], english: &[String]) -> String {
+    let start = strings
+        .iter()
+        .position(|line| line.contains("endmsg["))
+        .expect("dstrings.c has endmsg");
+    let table = strings[start + 1..].join("\n");
+    let table = &table[table.find('{').expect("the table opens") + 1..];
+
+    // Split at the commas outside strings, up to the closing brace.
+    let mut entries = Vec::new();
+    let mut entry = String::new();
+    let mut inside = false;
+    let mut before = '\0';
+    for c in table.chars() {
+        match c {
+            '"' if before != '\\' => inside = !inside,
+            ',' | '}' if !inside => {
+                if !entry.trim().is_empty() {
+                    entries.push(std::mem::take(&mut entry));
+                }
+                if c == '}' {
+                    break;
+                }
+                before = c;
+                continue;
+            }
+            _ => {}
+        }
+        entry.push(c);
+        before = if before == '\\' && c == '\\' { '\0' } else { c };
+    }
+
+    let mut out = format!("pub static ENDMSG: [&str; {}] = [\n", entries.len());
+    for entry in entries {
+        let mut text = String::new();
+        expand(english, &entry, &mut text);
+        out.push_str(&format!("    \"{text}\",\n"));
+    }
+    out.push_str("];\n");
+    out
+}
+
+fn main() {
+    let english = lines_of(Path::new("../linuxdoom-1.10/d_englsh.h"));
+    let strings = lines_of(Path::new("../linuxdoom-1.10/dstrings.c"));
 
     let dir = env::var("OUT_DIR").expect("cargo sets OUT_DIR");
-    fs::write(Path::new(&dir).join("finale_text.rs"), out).expect("the output can be written");
+    let dir = Path::new(&dir);
+    fs::write(dir.join("finale_text.rs"), constants(&english, &FINALE))
+        .expect("the output can be written");
+
+    fs::write(dir.join("st_text.rs"), constants(&english, &STATUS))
+        .expect("the output can be written");
+
+    let menu = constants(&english, &MENU) + &quit_messages(&strings, &english);
+    fs::write(dir.join("menu_text.rs"), menu).expect("the output can be written");
 }

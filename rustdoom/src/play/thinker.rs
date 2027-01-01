@@ -150,6 +150,14 @@ impl Thinkers {
         self.slots.get(id)?.think.as_ref()
     }
 
+    /// A thing, if that is what the thinker is and it is still there.
+    pub fn get_mobj(&self, id: ThinkerId) -> Option<&Mobj> {
+        match self.get(id) {
+            Some(Think::Mobj(mobj)) => Some(mobj),
+            _ => None,
+        }
+    }
+
     /// Puts a thinker back into its slot after it has run.
     pub fn set(&mut self, id: ThinkerId, think: Think) {
         self.slots[id].think = Some(think);

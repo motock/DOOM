@@ -194,7 +194,7 @@ impl World {
     }
 
     /// `P_GivePower`
-    fn give_power(&mut self, player: usize, power: usize) -> bool {
+    pub fn give_power(&mut self, player: usize, power: usize) -> bool {
         match power {
             PW_INVULNERABILITY => {
                 self.players[player].powers[power] = INVULNTICS;

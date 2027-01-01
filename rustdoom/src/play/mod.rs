@@ -264,6 +264,9 @@ pub struct World {
     /// The slope the player's bullets fly at.
     pub bulletslope: Fixed,
 
+    /// Set when the player at the screen is put in the level: the
+    /// status bar is to start over (`ST_Start`).
+    pub st_start: bool,
     /// What the game wanted that is not written yet, with the level
     /// time it was first wanted at.
     pub unported: Vec<(&'static str, i32)>,
@@ -348,6 +351,7 @@ impl World {
             exit: None,
             soundtarget: None,
             bulletslope: Fixed::ZERO,
+            st_start: false,
             unported: Vec::new(),
             leveltime: 0,
             totalkills: 0,
@@ -639,6 +643,12 @@ impl World {
 
         // setup gun psprite
         self.setup_psprites(number);
+
+        if number == self.settings.consoleplayer {
+            // wake up the status bar (`ST_Start`), and the heads up
+            // text (`HU_Start`)
+            self.st_start = true;
+        }
 
         // give all cards in death match mode
         if self.settings.deathmatch != 0 {
