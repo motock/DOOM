@@ -7,7 +7,49 @@
 //! "composite").
 
 use crate::fixed::Fixed;
-use crate::wad::{lump_name_from_bytes, lump_name_str, LumpName, Wad, WadError};
+use crate::wad::{lump_name, lump_name_from_bytes, lump_name_str, LumpName, Wad, WadError};
+
+/// Animating textures and planes (`anim_t`).
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+struct Anim {
+    istexture: bool,
+    basepic: i32,
+    numpics: i32,
+    speed: i32,
+}
+
+/// `animdefs`: floor/ceiling animation sequences, defined by first and
+/// last frame, i.e. the flat (64x64 tile) name to be used. The full
+/// animation sequence is given using all the flats between the start
+/// and end entry, in the order found in the WAD file.
+///
+/// Whether it is a wall texture, the last name, the first, and the
+/// tics each picture shows.
+const ANIMDEFS: [(bool, &str, &str, i32); 22] = [
+    (false, "NUKAGE3", "NUKAGE1", 8),
+    (false, "FWATER4", "FWATER1", 8),
+    (false, "SWATER4", "SWATER1", 8),
+    (false, "LAVA4", "LAVA1", 8),
+    (false, "BLOOD3", "BLOOD1", 8),
+    // DOOM II flat animations.
+    (false, "RROCK08", "RROCK05", 8),
+    (false, "SLIME04", "SLIME01", 8),
+    (false, "SLIME08", "SLIME05", 8),
+    (false, "SLIME12", "SLIME09", 8),
+    (true, "BLODGR4", "BLODGR1", 8),
+    (true, "SLADRIP3", "SLADRIP1", 8),
+    (true, "BLODRIP4", "BLODRIP1", 8),
+    (true, "FIREWALL", "FIREWALA", 8),
+    (true, "GSTFONT3", "GSTFONT1", 8),
+    (true, "FIRELAVA", "FIRELAV3", 8),
+    (true, "FIREMAG3", "FIREMAG1", 8),
+    (true, "FIREBLU2", "FIREBLU1", 8),
+    (true, "ROCKRED3", "ROCKRED1", 8),
+    (true, "BFALL4", "BFALL1", 8),
+    (true, "SFALL4", "SFALL1", 8),
+    (true, "WFALL4", "WFALL1", 8),
+    (true, "DBRAIN4", "DBRAIN1", 8),
+];
 
 /// A patch placed in a texture.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -46,6 +88,8 @@ pub struct Texture {
 /// Everything `R_InitData` loads.
 #[derive(Clone, Debug)]
 pub struct RenderData {
+    /// The animated pictures this game has (`anims`).
+    anims: Vec<Anim>,
     pub textures: Vec<Texture>,
     /// For animated walls: the texture to draw for each texture number.
     pub texturetranslation: Vec<i32>,
@@ -136,7 +180,8 @@ impl RenderData {
         // R_InitColormaps
         let colormaps = wad.lump_by_name("COLORMAP")?.to_vec();
 
-        Ok(RenderData {
+        let mut data = RenderData {
+            anims: Vec::new(),
             textures,
             texturetranslation,
             firstflat,
@@ -150,7 +195,62 @@ impl RenderData {
             spriteoffset,
             spritetopoffset,
             colormaps,
-        })
+        };
+        data.init_pic_anims(wad)?;
+        Ok(data)
+    }
+
+    /// `P_InitPicAnims`: finds the animated pictures that this game
+    /// has.
+    fn init_pic_anims(&mut self, wad: &Wad) -> Result<(), WadError> {
+        for &(istexture, endname, startname, speed) in &ANIMDEFS {
+            let (picnum, basepic) = if istexture {
+                // different episode ?
+                if self.check_texture_num_for_name(&lump_name(startname)) == -1 {
+                    continue;
+                }
+                let end = self.check_texture_num_for_name(&lump_name(endname));
+                if end == -1 {
+                    return Err(bad(format!("R_TextureNumForName: {endname} not found")));
+                }
+                (end, self.check_texture_num_for_name(&lump_name(startname)))
+            } else {
+                let Some(start) = wad.check_num_for_name(startname) else {
+                    continue;
+                };
+                let end = wad.get_num_for_name(endname)?;
+                (end as i32 - self.firstflat, start as i32 - self.firstflat)
+            };
+            let numpics = picnum - basepic + 1;
+            if numpics < 2 {
+                return Err(bad(format!(
+                    "P_InitPicAnims: bad cycle from {startname} to {endname}"
+                )));
+            }
+            self.anims.push(Anim {
+                istexture,
+                basepic,
+                numpics,
+                speed,
+            });
+        }
+        Ok(())
+    }
+
+    /// The part of `P_UpdateSpecials` that animates flats and textures
+    /// globally: sets which picture of each cycle shows at a level
+    /// time.
+    pub fn animate(&mut self, leveltime: i32) {
+        for anim in &self.anims {
+            for i in anim.basepic..anim.basepic + anim.numpics {
+                let pic = anim.basepic + ((leveltime / anim.speed + i) % anim.numpics);
+                if anim.istexture {
+                    self.texturetranslation[i as usize] = pic;
+                } else {
+                    self.flattranslation[i as usize] = pic;
+                }
+            }
+        }
     }
 
     /// `R_CheckTextureNumForName`: the number of a texture, or -1.
