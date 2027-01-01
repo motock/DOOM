@@ -15,6 +15,7 @@ use crate::hud::View;
 use crate::menu::{process_event, Menu, Request};
 use crate::misc::write_file;
 use crate::play::player::{PlayerState, TicCmd, MAXPLAYERS};
+use crate::play::sound::SoundEvent;
 use crate::play::{GameMode, Skill};
 use crate::rdata::{Pictures, RenderData};
 use crate::render::{Renderer, SCREENHEIGHT, SCREENWIDTH};
@@ -184,7 +185,7 @@ impl<'a> Doom<'a> {
                 game.pagetic = if commercial { 35 * 11 } else { 170 };
                 game.state = GameState::DemoScreen;
                 self.pagename = "TITLEPIC";
-                // (The title's music starts here.)
+                game.change_music(if commercial { "dm2ttl" } else { "intro" }, false);
             }
             1 => demo = Some("DEMO1"),
             2 => {
@@ -198,6 +199,7 @@ impl<'a> Doom<'a> {
                 if commercial {
                     game.pagetic = 35 * 11;
                     self.pagename = "TITLEPIC";
+                    game.change_music("dm2ttl", false);
                 } else {
                     game.pagetic = 200;
                     self.pagename = if retail { "CREDIT" } else { "HELP2" };
@@ -222,14 +224,22 @@ impl<'a> Doom<'a> {
 
     /// Carries out what the menu and the game have asked for.
     fn requests(&mut self) -> Result<(), WadError> {
+        // The sounds first: a slider clicks before it moves.
+        for sfx in std::mem::take(&mut self.menu.sounds) {
+            self.game.start_sound(sfx);
+        }
+
         for request in std::mem::take(&mut self.menu.requests) {
             match request {
                 Request::Quit => self.quit = true,
                 Request::StartTitle => self.start_title(),
                 Request::SetViewSize => self.setsizeneeded = true,
                 Request::Palette => self.set_palette(0)?,
-                // (Sound is not written yet.)
-                Request::SfxVolume | Request::MusicVolume => {}
+                Request::SfxVolume => self.game.set_sfx_volume(self.menu.sfx_volume),
+                Request::MusicVolume => {
+                    let volume = self.menu.music_volume;
+                    self.game.sounds.push(SoundEvent::MusicVolume(volume));
+                }
             }
         }
 
@@ -247,8 +257,7 @@ impl<'a> Doom<'a> {
             self.quit = true;
         }
 
-        // Nothing plays these yet.
-        self.menu.sounds.clear();
+        // The game has started these itself.
         self.game.hud.sounds.clear();
         self.game.intermission.sounds.clear();
         self.game.finale.sounds.clear();
@@ -258,7 +267,12 @@ impl<'a> Doom<'a> {
     /// One tic of everything, as an iteration of `D_DoomLoop` runs it:
     /// the events go to the menu and the game, the player's keys are
     /// made into a command, and the menu and the game have their tic.
+    ///
+    /// The sounds and the music it starts are left in `game.sounds`
+    /// until the next tic.
     pub fn tick(&mut self) -> Result<(), WadError> {
+        self.game.sounds.clear();
+
         // D_ProcessEvents: send all the events of the given timestamp
         // down the responder chain
         while let Some(ev) = self.events.pop_front() {

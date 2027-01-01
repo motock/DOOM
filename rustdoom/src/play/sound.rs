@@ -74,6 +74,8 @@ pub enum SoundEvent {
     PauseMusic,
     /// `S_ResumeSound`
     ResumeMusic,
+    /// `S_SetMusicVolume`: how loud the music is, 0-15.
+    MusicVolume(i32),
 }
 
 /// The part of `S_StartSoundAtVolume` for a sound's own settings and
