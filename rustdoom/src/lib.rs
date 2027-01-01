@@ -30,6 +30,7 @@ pub mod bbox;
 pub mod finale;
 pub mod fixed;
 pub mod game;
+pub mod hud;
 pub mod info;
 pub mod intermission;
 pub mod level;

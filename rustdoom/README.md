@@ -35,6 +35,7 @@ Done, each checked against the C code:
 | `menu` | `m_menu.c` | 181 keys through every menu, slider, message, the typing of a save's name, quick saving and the function keys: what the menu answers and every screen it draws are what the C game's are |
 | `status_bar` | `st_stuff.c`, `st_lib.c`, `m_cheat.c` | DEMO1 with twelve cheat codes typed into it: the bar drawn before each of 2,486 tics, its face and the palette it asks for are the C game's, and so is the trace of the 5,026 tics the changed game runs |
 | `automap` | `am_map.c` | DEMO1 with 47 key presses on the map (zooming both ways, moving, marks, grid, its cheat code, the whole-level map): its place and scale before each of 4,991 tics and the 1,117 pictures drawn are the C game's; it goes away by itself when the player dies |
+| `hud` | `hu_stuff.c`, `hu_lib.c` | DEMO1 with its pickup messages, the map up and down, cheat codes and typed lines of chat: the state of the display before each of 5,007 tics and the 1,981 screens drawn and rubbed out are the C game's |
 | `video` | `v_video.c` (drawing a picture) | through the two above |
 | `render` | `r_main.c`, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_draw.c`, `r_sky.c` | 240 views of three maps are pixel for pixel what the C game draws |
 
@@ -81,8 +82,17 @@ The map keeps one slip of the original: when it goes away it means
 to tell the status bar so, but what the bar gets is the press of a
 key numbered 1, which only breaks off a cheat code being typed.
 
-Still to come, in order: the heads-up messages, sound and the
-SDL2 layer. Low detail mode and the animated wall and floor pictures
+Picking things up and trying locked doors now give their messages,
+whose words also come from `d_englsh.h`.
+
+Chat is typed as on a French keyboard, as in linuxdoom-1.10: the
+original chooses its key tables with `if (french)`, which tests a
+constant that is never zero. With that, A and Q change places, as do
+W and Z, and shift does not give the signs over the digits.
+
+Still to come, in order: sound and the SDL2 layer (with the main
+loop, the title and demo sequence, the screen wipe and the settings
+file). Low detail mode and the animated wall and floor pictures
 are also missing from the renderer.
 
 ## Building and testing

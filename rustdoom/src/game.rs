@@ -14,6 +14,7 @@
 
 use crate::automap::Automap;
 use crate::finale::{Finale, FinaleAction};
+use crate::hud::Hud;
 use crate::info::MF_SHADOW;
 use crate::intermission::Intermission;
 use crate::play::player::{PlayerState, TicCmd, MAXPLAYERS};
@@ -566,6 +567,8 @@ pub struct Game {
 
     pub savegameslot: i32,
     pub savedescription: String,
+    /// The messages at the top of the screen.
+    pub hud: Hud,
     /// The map of the level.
     pub automap: Automap,
     /// The bar at the bottom of the screen.
@@ -639,6 +642,7 @@ impl Game {
             recorded: None,
             savegameslot: 0,
             savedescription: String::new(),
+            hud: Hud::new(),
             automap: Automap::new(),
             status_bar: StatusBar::new(mode),
             intermission: Intermission::new(),
@@ -689,6 +693,7 @@ impl Game {
     /// write it out.
     pub fn build_ticcmd(&mut self) -> TicCmd {
         let mut cmd = self.input.build(1);
+        cmd.chatchar = self.hud.dequeue_chat_char();
 
         // special buttons
         if self.sendpause {
@@ -791,6 +796,13 @@ impl Game {
 
         if self.state == GameState::Level {
             // (The heads-up display has the event first.)
+            let mut hud = std::mem::take(&mut self.hud);
+            let eaten = hud.responder(self, ev);
+            self.hud = hud;
+            if eaten {
+                // chat ate the event
+                return true;
+            }
             if self.status_bar_responder(ev) {
                 // status window ate it
                 return true;
@@ -924,11 +936,17 @@ impl Game {
                 }
             }
             if let Some(world) = self.world.as_mut() {
-                if std::mem::take(&mut world.st_start) {
+                let start = std::mem::take(&mut world.st_start);
+                if start {
                     self.status_bar.start(world);
                 }
                 self.status_bar.ticker(world);
                 self.automap.ticker(world);
+                if start {
+                    self.hud
+                        .start(wad, self.mode, self.episode, self.map, self.consoleplayer)?;
+                }
+                self.hud.ticker(world, self.mode);
 
                 // `G_ExitLevel` and `G_SecretExitLevel`
                 match world.exit.take() {
