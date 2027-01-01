@@ -1,0 +1,67 @@
+0 volume 127
+0 volume 8
+0 intro
+0 play 0
+171 stop
+171 unregister
+171 e1m5
+171 play 1
+311 volume 127
+311 volume 9
+316 volume 127
+316 volume 10
+321 volume 127
+321 volume 9
+326 volume 127
+326 volume 8
+331 volume 127
+331 volume 7
+416 stop
+416 unregister
+416 e1m1
+416 play 1
+501 pause
+521 resume
+541 stop
+541 unregister
+541 e1m3
+541 play 1
+561 pause
+571 resume
+571 stop
+571 unregister
+571 e1m5
+571 play 1
+581 resume
+591 pause
+601 resume
+611 pause
+636 resume
+636 stop
+636 unregister
+636 e1m1
+636 play 1
+700 stop
+700 unregister
+700 inter
+700 play 1
+772 stop
+772 unregister
+772 e1m2
+772 play 1
+1001 stop
+1001 unregister
+1001 e1m8
+1001 play 1
+1100 stop
+1100 unregister
+1100 victor
+1100 play 1
+1306 stop
+1306 unregister
+1306 intro
+1306 play 0
+1477 stop
+1477 unregister
+1477 e1m5
+1477 play 1

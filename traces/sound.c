@@ -4,10 +4,29 @@
 // of the game.
 //
 //   -mix <file>    write the channels after each tic, and the sound
+//   -music <file>  write what s_sound.c asks of i_music.c
 //
 // The audio device is opened but held still, and after each tic the
 // samples of one are mixed here instead: what is playing then depends
 // on the tics gone by and not on the clock.
+
+#include "i_sound.h"
+
+// What s_sound.c asks for is written down and answered here.
+#define I_SetMusicVolume	T_SetMusicVolume
+#define I_RegisterSong		T_RegisterSong
+#define I_UnRegisterSong	T_UnRegisterSong
+#define I_PlaySong		T_PlaySong
+#define I_StopSong		T_StopSong
+#define I_PauseSong		T_PauseSong
+#define I_ResumeSong		T_ResumeSong
+void T_SetMusicVolume (int volume);
+int T_RegisterSong (void* data);
+void T_UnRegisterSong (int handle);
+void T_PlaySong (int handle, int looping);
+void T_StopSong (int handle);
+void T_PauseSong (int handle);
+void T_ResumeSong (int handle);
 
 #include "s_sound.c"
 
@@ -23,12 +42,44 @@
 #define TICSAMPLES	(OUTPUTRATE/35)
 
 static FILE*	mixfile;
+static FILE*	musicfile;
+
+// Each line has the tic, counted from 0, and what was asked for.
+static void Music (const char* what, int value)
+{
+    if (!musicfile)
+	return;
+    fprintf (musicfile, value<0 ? "%d %s\n" : "%d %s %d\n",
+	     gametic, what, value);
+    fflush (musicfile);
+}
+
+int T_RegisterSong (void* data)
+{
+    int		i;
+
+    for (i=1 ; i<NUMMUSIC ; i++)
+	if (S_music[i].data == data)
+	    Music (S_music[i].name, -1);
+    return 1;
+}
+
+void T_SetMusicVolume (int volume)	{ Music ("volume", volume); }
+void T_UnRegisterSong (int handle)	{ Music ("unregister", -1); }
+void T_PlaySong (int handle, int looping) { Music ("play", looping); }
+void T_StopSong (int handle)		{ Music ("stop", -1); }
+void T_PauseSong (int handle)		{ Music ("pause", -1); }
+void T_ResumeSong (int handle)		{ Music ("resume", -1); }
 
 void I_InitSound (void)
 {
     int		p = M_CheckParm ("-mix");
+    int		i;
 
     T_RealInitSound ();
+    i = M_CheckParm ("-music");
+    if (i && i < myargc-1)
+	musicfile = fopen (myargv[i+1], "w");
     if (!p || p >= myargc-1)
 	return;
     SDL_PauseAudioDevice (audiodevice, 1);

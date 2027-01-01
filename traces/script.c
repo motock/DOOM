@@ -7,6 +7,7 @@
 //   -script save    save and load the game at tic 1000
 //   -script cheats  type cheat codes
 //   -script volume  set the volume of the sounds lower, to none, and back
+//   -script music   work the title, the menu and a game with keys
 //   -script spawn   write a trace line for five maps as they are set up
 
 #include <string.h>
@@ -23,6 +24,8 @@
 #include "st_stuff.h"
 
 void G_DoSaveGame (void);
+void D_PostEvent (event_t* ev);
+extern boolean	singletics;
 
 static void Flow (void)
 {
@@ -70,6 +73,66 @@ static void Volume (void)
 	S_SetSfxVolume (15);
 }
 
+static void Key (evtype_t type, int key)
+{
+    event_t	ev;
+
+    memset (&ev, 0, sizeof(ev));
+    ev.type = type;
+    ev.data1 = key;
+    D_PostEvent (&ev);
+}
+
+// A key is pressed in the tic given, let go in the next, and the game
+// sees both a tic later.
+static void Music (void)
+{
+    static const struct { int tic; int key; } keys[] =
+    {
+	// during DEMO1: the sound menu, the music louder and softer
+	{300, KEY_F4}, {305, KEY_DOWNARROW}, {310, KEY_RIGHTARROW},
+	{315, KEY_RIGHTARROW}, {320, KEY_LEFTARROW}, {325, KEY_LEFTARROW},
+	{330, KEY_LEFTARROW}, {335, KEY_ESCAPE},
+	// a new game: episode, skill
+	{400, KEY_ESCAPE}, {405, KEY_ENTER}, {410, KEY_ENTER}, {415, KEY_ENTER},
+	// pause and go on
+	{500, KEY_PAUSE}, {520, KEY_PAUSE},
+	// other music, the same again, and while paused
+	{540, 'i'}, {540, 'd'}, {540, 'm'}, {540, 'u'}, {540, 's'},
+	{540, '1'}, {540, '3'},
+	{550, 'i'}, {550, 'd'}, {550, 'm'}, {550, 'u'}, {550, 's'},
+	{550, '1'}, {550, '3'},
+	{560, KEY_PAUSE},
+	{570, 'i'}, {570, 'd'}, {570, 'm'}, {570, 'u'}, {570, 's'},
+	{570, '1'}, {570, '5'},
+	{580, KEY_PAUSE}, {590, KEY_PAUSE}, {600, KEY_PAUSE},
+	// a new game while paused
+	{610, KEY_PAUSE},
+	{620, KEY_ESCAPE}, {625, KEY_ENTER}, {630, KEY_ENTER}, {635, KEY_ENTER},
+	// through the intermission, at 700, to the next level
+	{720, ' '}, {740, ' '}, {760, ' '}, {780, ' '}, {800, ' '}, {820, ' '},
+	// the end of the episode, at 1100
+	{1000, 'i'}, {1000, 'd'}, {1000, 'c'}, {1000, 'l'}, {1000, 'e'},
+	{1000, 'v'}, {1000, '1'}, {1000, '8'},
+	// and back to the title
+	{1300, KEY_F7}, {1305, 'y'}
+    };
+    unsigned	i;
+
+    singletics = nodrawers = true;
+    for (i=0 ; i<sizeof(keys)/sizeof(keys[0]) ; i++)
+    {
+	if (keys[i].tic == gametic)
+	    Key (ev_keydown, keys[i].key);
+	if (keys[i].tic+1 == gametic)
+	    Key (ev_keyup, keys[i].key);
+    }
+    if (gametic == 700 || gametic == 1100)
+	G_ExitLevel ();
+    if (gametic == 1700)
+	I_Error ("played");
+}
+
 static void Spawn (void)
 {
     static const int	maps[5][2] = {{2,5}, {2,3}, {2,7}, {4,8}, {0,1}};
@@ -94,6 +157,8 @@ void T_Ticker (void)
 	Cheats ();
     else if (!strcmp (script, "volume"))
 	Volume ();
+    else if (!strcmp (script, "music"))
+	Music ();
     else if (!strcmp (script, "spawn"))
 	Spawn ();
     else if (!strcmp (script, "save") && gametic == 1000)
