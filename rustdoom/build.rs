@@ -1,4 +1,4 @@
-//! Takes the words of the finale, the menus and the status bar from the C game's
+//! Takes the words of the finale, the menus, the status bar, the map and the heads-up display from the C game's
 //! `d_englsh.h` and `dstrings.c`, so that they stay in the one place
 //! they have in this repository.
 
@@ -57,6 +57,61 @@ const MENU: [&str; 20] = [
     "GAMMALVL3",
     "GAMMALVL4",
     "EMPTYSTRING",
+];
+
+const AUTOMAP: [&str; 6] = [
+    "AMSTR_FOLLOWON",
+    "AMSTR_FOLLOWOFF",
+    "AMSTR_GRIDON",
+    "AMSTR_GRIDOFF",
+    "AMSTR_MARKEDSPOT",
+    "AMSTR_MARKSCLEARED",
+];
+
+const PLAY: [&str; 43] = [
+    "GOTARMBONUS",
+    "GOTARMOR",
+    "GOTBACKPACK",
+    "GOTBERSERK",
+    "GOTBFG9000",
+    "GOTCELL",
+    "GOTCELLBOX",
+    "GOTCHAINGUN",
+    "GOTCHAINSAW",
+    "GOTCLIP",
+    "GOTCLIPBOX",
+    "GOTHTHBONUS",
+    "GOTINVIS",
+    "GOTINVUL",
+    "GOTLAUNCHER",
+    "GOTMAP",
+    "GOTMEGA",
+    "GOTMSPHERE",
+    "GOTPLASMA",
+    "GOTROCKBOX",
+    "GOTROCKET",
+    "GOTSHELLBOX",
+    "GOTSHELLS",
+    "GOTSHOTGUN",
+    "GOTSHOTGUN2",
+    "GOTSTIM",
+    "GOTSUIT",
+    "GOTSUPER",
+    "GOTVISOR",
+    "GOTMEDINEED",
+    "GOTMEDIKIT",
+    "GOTBLUECARD",
+    "GOTYELWCARD",
+    "GOTREDCARD",
+    "GOTBLUESKUL",
+    "GOTYELWSKUL",
+    "GOTREDSKULL",
+    "PD_BLUEO",
+    "PD_REDO",
+    "PD_YELLOWO",
+    "PD_BLUEK",
+    "PD_REDK",
+    "PD_YELLOWK",
 ];
 
 const STATUS: [&str; 12] = [
@@ -216,6 +271,28 @@ fn main() {
     let dir = env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     let dir = Path::new(&dir);
     fs::write(dir.join("finale_text.rs"), constants(&english, &FINALE))
+        .expect("the output can be written");
+
+    let mut hud = Vec::from(["HUSTR_MSGU".to_string()]);
+    for episode in 1..=4 {
+        for map in 1..=9 {
+            hud.push(format!("HUSTR_E{episode}M{map}"));
+        }
+    }
+    hud.extend((1..=32).map(|map| format!("HUSTR_{map}")));
+    hud.extend((0..=9).map(|macro_| format!("HUSTR_CHATMACRO{macro_}")));
+    hud.extend((1..=5).map(|n| format!("HUSTR_TALKTOSELF{n}")));
+    for colour in ["GREEN", "INDIGO", "BROWN", "RED"] {
+        hud.push(format!("HUSTR_PLR{colour}"));
+    }
+    let hud: Vec<&str> = hud.iter().map(String::as_str).collect();
+    fs::write(dir.join("hu_text.rs"), constants(&english, &hud))
+        .expect("the output can be written");
+
+    fs::write(dir.join("p_text.rs"), constants(&english, &PLAY))
+        .expect("the output can be written");
+
+    fs::write(dir.join("am_text.rs"), constants(&english, &AUTOMAP))
         .expect("the output can be written");
 
     fs::write(dir.join("st_text.rs"), constants(&english, &STATUS))

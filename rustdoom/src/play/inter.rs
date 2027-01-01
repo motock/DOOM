@@ -1,7 +1,12 @@
 //! Things meeting things, after `p_inter.c`: picking things up,
 //! taking damage and dying.
 //!
-//! The messages a pickup shows are not written yet.
+
+/// The words, which the build takes from the C game's `d_englsh.h`.
+mod text {
+    include!(concat!(env!("OUT_DIR"), "/p_text.rs"));
+}
+pub(super) use text::*;
 
 use super::mobj::ONFLOORZ;
 use super::player::*;
@@ -269,11 +274,13 @@ impl World {
                 if !self.give_armor(player, 1) {
                     return;
                 }
+                self.players[player].message = Some(GOTARMOR);
             }
             SPR_ARM2 => {
                 if !self.give_armor(player, 2) {
                     return;
                 }
+                self.players[player].message = Some(GOTMEGA);
             }
 
             // bonus items
@@ -286,6 +293,7 @@ impl World {
                 }
                 let (health, mo) = (p.health, p.mo.expect("a player has a body"));
                 self.thinkers.mobj_mut(mo).health = health;
+                self.players[player].message = Some(GOTHTHBONUS);
             }
             SPR_BON2 => {
                 let p = &mut self.players[player];
@@ -297,6 +305,7 @@ impl World {
                 if p.armortype == 0 {
                     p.armortype = 1;
                 }
+                self.players[player].message = Some(GOTARMBONUS);
             }
             SPR_SOUL => {
                 let p = &mut self.players[player];
@@ -306,6 +315,7 @@ impl World {
                 }
                 let (health, mo) = (p.health, p.mo.expect("a player has a body"));
                 self.thinkers.mobj_mut(mo).health = health;
+                self.players[player].message = Some(GOTSUPER);
             }
             SPR_MEGA => {
                 if self.settings.mode != super::GameMode::Commercial {
@@ -316,19 +326,23 @@ impl World {
                 let mo = p.mo.expect("a player has a body");
                 self.thinkers.mobj_mut(mo).health = 200;
                 self.give_armor(player, 2);
+                self.players[player].message = Some(GOTMSPHERE);
             }
 
             // cards
             // leave cards for everyone
             SPR_BKEY | SPR_YKEY | SPR_RKEY | SPR_BSKU | SPR_YSKU | SPR_RSKU => {
-                let card = match sprite {
-                    SPR_BKEY => IT_BLUECARD,
-                    SPR_YKEY => IT_YELLOWCARD,
-                    SPR_RKEY => IT_REDCARD,
-                    SPR_BSKU => IT_BLUESKULL,
-                    SPR_YSKU => IT_YELLOWSKULL,
-                    _ => IT_REDSKULL,
+                let (card, message) = match sprite {
+                    SPR_BKEY => (IT_BLUECARD, GOTBLUECARD),
+                    SPR_YKEY => (IT_YELLOWCARD, GOTYELWCARD),
+                    SPR_RKEY => (IT_REDCARD, GOTREDCARD),
+                    SPR_BSKU => (IT_BLUESKULL, GOTBLUESKUL),
+                    SPR_YSKU => (IT_YELLOWSKULL, GOTYELWSKUL),
+                    _ => (IT_REDSKULL, GOTREDSKULL),
                 };
+                if !self.players[player].cards[card] {
+                    self.players[player].message = Some(message);
+                }
                 self.give_card(player, card);
                 if netgame {
                     return;
@@ -340,10 +354,20 @@ impl World {
                 if !self.give_body(player, 10) {
                     return;
                 }
+                self.players[player].message = Some(GOTSTIM);
             }
             SPR_MEDI => {
                 if !self.give_body(player, 25) {
                     return;
+                }
+
+                // (The health is looked at after it has been given,
+                // so the first of these is hardly ever said.)
+                let p = &mut self.players[player];
+                if p.health < 25 {
+                    p.message = Some(GOTMEDINEED);
+                } else {
+                    p.message = Some(GOTMEDIKIT);
                 }
             }
 
@@ -352,6 +376,7 @@ impl World {
                 if !self.give_power(player, PW_INVULNERABILITY) {
                     return;
                 }
+                self.players[player].message = Some(GOTINVUL);
             }
             SPR_PSTR => {
                 if !self.give_power(player, PW_STRENGTH) {
@@ -361,26 +386,31 @@ impl World {
                 if p.readyweapon != WP_FIST {
                     p.pendingweapon = WP_FIST;
                 }
+                self.players[player].message = Some(GOTBERSERK);
             }
             SPR_PINS => {
                 if !self.give_power(player, PW_INVISIBILITY) {
                     return;
                 }
+                self.players[player].message = Some(GOTINVIS);
             }
             SPR_SUIT => {
                 if !self.give_power(player, PW_IRONFEET) {
                     return;
                 }
+                self.players[player].message = Some(GOTSUIT);
             }
             SPR_PMAP => {
                 if !self.give_power(player, PW_ALLMAP) {
                     return;
                 }
+                self.players[player].message = Some(GOTMAP);
             }
             SPR_PVIS => {
                 if !self.give_power(player, PW_INFRARED) {
                     return;
                 }
+                self.players[player].message = Some(GOTVISOR);
             }
 
             // ammo
@@ -388,41 +418,49 @@ impl World {
                 if !self.give_ammo(player, AM_CLIP, if dropped { 0 } else { 1 }) {
                     return;
                 }
+                self.players[player].message = Some(GOTCLIP);
             }
             SPR_AMMO => {
                 if !self.give_ammo(player, AM_CLIP, 5) {
                     return;
                 }
+                self.players[player].message = Some(GOTCLIPBOX);
             }
             SPR_ROCK => {
                 if !self.give_ammo(player, AM_MISL, 1) {
                     return;
                 }
+                self.players[player].message = Some(GOTROCKET);
             }
             SPR_BROK => {
                 if !self.give_ammo(player, AM_MISL, 5) {
                     return;
                 }
+                self.players[player].message = Some(GOTROCKBOX);
             }
             SPR_CELL => {
                 if !self.give_ammo(player, AM_CELL, 1) {
                     return;
                 }
+                self.players[player].message = Some(GOTCELL);
             }
             SPR_CELP => {
                 if !self.give_ammo(player, AM_CELL, 5) {
                     return;
                 }
+                self.players[player].message = Some(GOTCELLBOX);
             }
             SPR_SHEL => {
                 if !self.give_ammo(player, AM_SHELL, 1) {
                     return;
                 }
+                self.players[player].message = Some(GOTSHELLS);
             }
             SPR_SBOX => {
                 if !self.give_ammo(player, AM_SHELL, 5) {
                     return;
                 }
+                self.players[player].message = Some(GOTSHELLBOX);
             }
             SPR_BPAK => {
                 let p = &mut self.players[player];
@@ -435,6 +473,7 @@ impl World {
                 for i in 0..NUMAMMO {
                     self.give_ammo(player, i, 1);
                 }
+                self.players[player].message = Some(GOTBACKPACK);
             }
 
             // weapons
@@ -442,36 +481,43 @@ impl World {
                 if !self.give_weapon(player, WP_BFG, false) {
                     return;
                 }
+                self.players[player].message = Some(GOTBFG9000);
             }
             SPR_MGUN => {
                 if !self.give_weapon(player, WP_CHAINGUN, dropped) {
                     return;
                 }
+                self.players[player].message = Some(GOTCHAINGUN);
             }
             SPR_CSAW => {
                 if !self.give_weapon(player, WP_CHAINSAW, false) {
                     return;
                 }
+                self.players[player].message = Some(GOTCHAINSAW);
             }
             SPR_LAUN => {
                 if !self.give_weapon(player, WP_MISSILE, false) {
                     return;
                 }
+                self.players[player].message = Some(GOTLAUNCHER);
             }
             SPR_PLAS => {
                 if !self.give_weapon(player, WP_PLASMA, false) {
                     return;
                 }
+                self.players[player].message = Some(GOTPLASMA);
             }
             SPR_SHOT => {
                 if !self.give_weapon(player, WP_SHOTGUN, dropped) {
                     return;
                 }
+                self.players[player].message = Some(GOTSHOTGUN);
             }
             SPR_SGN2 => {
                 if !self.give_weapon(player, WP_SUPERSHOTGUN, dropped) {
                     return;
                 }
+                self.players[player].message = Some(GOTSHOTGUN2);
             }
 
             _ => panic!("P_SpecialThing: Unknown gettable thing"),
@@ -527,6 +573,12 @@ impl World {
             // P_DropWeapon
             let downstate = WEAPONINFO[self.players[tp].readyweapon].downstate;
             self.set_psprite(tp, PS_WEAPON, downstate);
+
+            if tp == self.settings.consoleplayer {
+                // don't die in auto map,
+                // switch view prior to dying
+                self.am_stop = true;
+            }
         }
 
         let t = self.thinkers.mobj(target);

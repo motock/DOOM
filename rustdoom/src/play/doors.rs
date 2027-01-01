@@ -1,5 +1,6 @@
 //! Doors that go up and down, after `p_doors.c`.
 
+use super::inter::{PD_BLUEK, PD_BLUEO, PD_REDK, PD_REDO, PD_YELLOWK, PD_YELLOWO};
 use super::player::*;
 use super::spec::MoveResult;
 use super::thinker::{Think, ThinkerId};
@@ -121,9 +122,23 @@ impl World {
     }
 
     /// Whether the player has one of two keys.
-    fn has_key(&self, thing: ThinkerId, card: usize, skull: usize) -> bool {
+    /// Whether the thing is a player with the card or the skull. A
+    /// player without is told what is missing.
+    fn has_key(
+        &mut self,
+        thing: ThinkerId,
+        card: usize,
+        skull: usize,
+        message: &'static str,
+    ) -> bool {
         match self.thinkers.mobj(thing).player {
-            Some(p) => self.players[p].cards[card] || self.players[p].cards[skull],
+            Some(p) => {
+                let has = self.players[p].cards[card] || self.players[p].cards[skull];
+                if !has {
+                    self.players[p].message = Some(message);
+                }
+                has
+            }
             None => false,
         }
     }
@@ -141,11 +156,11 @@ impl World {
 
         let open = match self.level.lines[line].special {
             // Blue Lock
-            99 | 133 => self.has_key(thing, IT_BLUECARD, IT_BLUESKULL),
+            99 | 133 => self.has_key(thing, IT_BLUECARD, IT_BLUESKULL, PD_BLUEO),
             // Red Lock
-            134 | 135 => self.has_key(thing, IT_REDCARD, IT_REDSKULL),
+            134 | 135 => self.has_key(thing, IT_REDCARD, IT_REDSKULL, PD_REDO),
             // Yellow Lock
-            136 | 137 => self.has_key(thing, IT_YELLOWCARD, IT_YELLOWSKULL),
+            136 | 137 => self.has_key(thing, IT_YELLOWCARD, IT_YELLOWSKULL, PD_YELLOWO),
             _ => true,
         };
         if !open {
@@ -224,11 +239,11 @@ impl World {
         //	Check for locks
         let open = match special {
             // Blue Lock
-            26 | 32 => self.has_key(thing, IT_BLUECARD, IT_BLUESKULL),
+            26 | 32 => self.has_key(thing, IT_BLUECARD, IT_BLUESKULL, PD_BLUEK),
             // Yellow Lock
-            27 | 34 => self.has_key(thing, IT_YELLOWCARD, IT_YELLOWSKULL),
+            27 | 34 => self.has_key(thing, IT_YELLOWCARD, IT_YELLOWSKULL, PD_YELLOWK),
             // Red Lock
-            28 | 33 => self.has_key(thing, IT_REDCARD, IT_REDSKULL),
+            28 | 33 => self.has_key(thing, IT_REDCARD, IT_REDSKULL, PD_REDK),
             _ => true,
         };
         if !open {

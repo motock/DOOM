@@ -1609,7 +1609,14 @@ impl FontWidths {
 /// go at it, and the game gets what the menu leaves. Returns whether
 /// anyone took it.
 pub fn process_event(menu: &mut Menu, game: &mut Game, ev: Event, time: i32) -> bool {
-    if menu.responder(game, ev, time) {
+    menu.automapactive = game.automap.active;
+    menu.chat_on = game.hud.chat_on;
+    let eaten = menu.responder(game, ev, time);
+    game.hud.show_messages = menu.show_messages != 0;
+    if std::mem::take(&mut menu.message_important) {
+        game.hud.message_important = true;
+    }
+    if eaten {
         // menu ate the event
         return true;
     }
