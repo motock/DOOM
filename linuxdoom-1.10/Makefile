@@ -26,6 +26,8 @@ MUSIC ?= $(shell test -f "`$(SDL_CONFIG) --prefix`/include/SDL2/SDL_mixer.h" \
 ifeq ($(MUSIC),1)
 DOOM_CFLAGS += -DHAVE_SDL_MIXER
 LIBS += -lSDL2_mixer
+else ifeq ($(origin MUSIC),file)
+$(info SDL2_mixer was not found: building without music.)
 endif
 
 # subdirectory for objects
@@ -107,6 +109,9 @@ $(O)/doom:	$(OBJS) $(O)/i_main.o
 
 $(O)/%.o:	%.c
 	@mkdir -p $(O)
-	$(CC) $(CFLAGS) $(DOOM_CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(DOOM_CFLAGS) -MMD -MP -c $< -o $@
+
+# the headers each object was made from, as the compiler noted them
+-include $(OBJS:.o=.d) $(O)/i_main.d
 
 .PHONY: all clean
