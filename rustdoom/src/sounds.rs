@@ -2,6 +2,7 @@
 //! are those of lumps in the WAD file: `DS` goes before the name of a
 //! sound effect and `D_` before that of a piece of music.
 
+pub mod channels;
 pub mod mixer;
 
 use crate::info::SFX_PISTOL;
