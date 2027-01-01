@@ -12,7 +12,9 @@
 //! are over), and the parts of the original that talk to the menu, the
 //! status bar, the map and the network.
 
+use crate::finale::{Finale, FinaleAction};
 use crate::info::MF_SHADOW;
+use crate::intermission::Intermission;
 use crate::play::player::{PlayerState, TicCmd, MAXPLAYERS};
 use crate::play::saveg::Reader;
 use crate::play::spec::Exit;
@@ -562,6 +564,10 @@ pub struct Game {
 
     pub savegameslot: i32,
     pub savedescription: String,
+    /// The tally and the map between levels.
+    pub intermission: Intermission,
+    /// The end of an episode.
+    pub finale: Finale,
     /// A saved game to load.
     savebuffer: Vec<u8>,
     /// A game that was saved, with its slot: the file to write.
@@ -624,6 +630,8 @@ impl Game {
             recorded: None,
             savegameslot: 0,
             savedescription: String::new(),
+            intermission: Intermission::new(),
+            finale: Finale::new(),
             savebuffer: Vec::new(),
             saved: None,
             input: Input::default(),
@@ -768,6 +776,12 @@ impl Game {
             return wanted;
         }
 
+        if self.state == GameState::Finale && self.finale.responder(matches!(ev, Event::KeyDown(_)))
+        {
+            // finale ate the event
+            return true;
+        }
+
         if ev == Event::KeyDown(KEY_PAUSE) {
             self.sendpause = true;
             return true;
@@ -808,7 +822,7 @@ impl Game {
                 GameAction::LoadGame => self.do_load_game(wad, pictures)?,
                 GameAction::SaveGame => self.do_save_game(),
                 GameAction::PlayDemo => self.do_play_demo(wad, pictures)?,
-                GameAction::Completed => self.do_completed(),
+                GameAction::Completed => self.do_completed(wad)?,
                 GameAction::Victory => self.start_finale(),
                 GameAction::WorldDone => self.do_world_done(wad, pictures)?,
                 GameAction::Screenshot => {
@@ -885,8 +899,32 @@ impl Game {
                 }
             }
         }
-        // (The intermission, the finale and the title pictures have
-        // their tic here.)
+        if self.state != GameState::Level {
+            if let Some(world) = self.world.as_mut() {
+                // The commands go to the players in every state.
+                for i in 0..MAXPLAYERS {
+                    if self.playeringame[i] {
+                        world.players[i].cmd = tic[i];
+                    }
+                }
+
+                match self.state {
+                    GameState::Intermission => {
+                        if self.intermission.ticker(&mut world.players, &mut world.rng) {
+                            // WI_End
+                            self.world_done();
+                        }
+                    }
+                    GameState::Finale => {
+                        if self.finale.ticker(&world.players) == FinaleAction::WorldDone {
+                            self.action = GameAction::WorldDone;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // (The title pictures have their tic here.)
 
         self.gametic += 1;
         Ok(())
@@ -945,7 +983,7 @@ impl Game {
     }
 
     /// `G_DoCompleted`
-    fn do_completed(&mut self) {
+    fn do_completed(&mut self, wad: &Wad) -> Result<(), WadError> {
         self.action = GameAction::Nothing;
 
         for i in 0..MAXPLAYERS {
@@ -958,14 +996,14 @@ impl Game {
         // (The map is put away here.)
 
         let Some(world) = self.world.as_mut() else {
-            return;
+            return Ok(());
         };
 
         if self.mode != GameMode::Commercial {
             match self.map {
                 8 => {
                     self.action = GameAction::Victory;
-                    return;
+                    return Ok(());
                 }
                 9 => {
                     for player in world.players.iter_mut() {
@@ -1038,16 +1076,33 @@ impl Game {
         self.state = GameState::Intermission;
         self.viewactive = false;
 
-        // (The intermission starts here with `wminfo`. Until it is
-        // written, whoever runs the game calls `world_done`.)
+        let deathmatch = self.deathmatch != 0;
+        let world = self.world.as_mut().expect("a level was played");
+        self.intermission.start(
+            &self.wminfo,
+            self.mode,
+            deathmatch,
+            self.netgame,
+            self.playeringame,
+            wad,
+            &mut world.rng,
+        )?;
+        // The intermission sets some of these right for itself.
+        self.wminfo = self.intermission.wbs;
+        Ok(())
     }
 
-    /// `F_StartFinale`, as far as the game goes: the text and the
-    /// pictures at the end of an episode are not written yet.
+    /// `F_StartFinale`
     fn start_finale(&mut self) {
         self.action = GameAction::Nothing;
         self.state = GameState::Finale;
         self.viewactive = false;
+        let speeds = self
+            .world
+            .as_ref()
+            .map(|world| world.speeds)
+            .unwrap_or_default();
+        self.finale.start(self.mode, self.episode, self.map, speeds);
     }
 
     /// `G_WorldDone`: the intermission is over.
