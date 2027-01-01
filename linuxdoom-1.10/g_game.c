@@ -151,6 +151,17 @@ int             key_right;
 int		key_left;
 
 int		key_up;
+
+// A second key for each of these, so that the arrow keys and
+//  W, A, S, D both work. Zero for none.
+int		key_up2;
+int		key_down2;
+int		key_strafeleft2;
+int		key_straferight2;
+int		key_use2;
+
+// If false, moving the mouse forward and back does not move the player.
+int		mouse_move;
 int		key_down; 
 int             key_strafeleft;
 int		key_straferight; 
@@ -307,12 +318,12 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 	    cmd->angleturn += angleturn[tspeed]; 
     } 
  
-    if (gamekeydown[key_up]) 
+    if (gamekeydown[key_up] || gamekeydown[key_up2]) 
     {
 	// fprintf(stderr, "up\n");
 	forward += forwardmove[speed]; 
     }
-    if (gamekeydown[key_down]) 
+    if (gamekeydown[key_down] || gamekeydown[key_down2]) 
     {
 	// fprintf(stderr, "down\n");
 	forward -= forwardmove[speed]; 
@@ -321,9 +332,9 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 	forward += forwardmove[speed]; 
     if (joyymove > 0) 
 	forward -= forwardmove[speed]; 
-    if (gamekeydown[key_straferight]) 
+    if (gamekeydown[key_straferight] || gamekeydown[key_straferight2]) 
 	side += sidemove[speed]; 
-    if (gamekeydown[key_strafeleft]) 
+    if (gamekeydown[key_strafeleft] || gamekeydown[key_strafeleft2]) 
 	side -= sidemove[speed];
     
     // buttons
@@ -333,7 +344,8 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 	|| joybuttons[joybfire]) 
 	cmd->buttons |= BT_ATTACK; 
  
-    if (gamekeydown[key_use] || joybuttons[joybuse] ) 
+    if (gamekeydown[key_use] || gamekeydown[key_use2]
+	|| joybuttons[joybuse] ) 
     { 
 	cmd->buttons |= BT_USE;
 	// clear double clicks if hit use button 
@@ -404,7 +416,8 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 	} 
     } 
  
-    forward += mousey; 
+    if (mouse_move)
+	forward += mousey; 
     if (strafe) 
 	side += mousex*2; 
     else 

@@ -19,7 +19,7 @@
 // DESCRIPTION:
 //	System interface for sound, through SDL2.
 //	Sound effects are mixed here, in the callback SDL runs
-//	on its audio thread. Music is not implemented.
+//	on its audio thread. Music is in i_music.c.
 //
 //-----------------------------------------------------------------------------
 
@@ -32,6 +32,9 @@ rcsid[] = "$Id: i_unix.c,v 1.5 1997/02/03 22:45:10 b1 Exp $";
 #include <math.h>
 
 #include <SDL.h>
+#ifdef HAVE_SDL_MIXER
+#include <SDL_mixer.h>
+#endif
 
 #include "z_zone.h"
 
@@ -45,12 +48,21 @@ rcsid[] = "$Id: i_unix.c,v 1.5 1997/02/03 22:45:10 b1 Exp $";
 
 
 // The number of internal mixing channels,
-//  the samples asked for with each callback,
-//  and the samplerate the mixer runs at.
-// SDL converts to whatever the audio device wants.
-#define SAMPLECOUNT		512
+//  and the samplerate of the sound effects in the WAD.
 #define NUM_CHANNELS		8
 #define SAMPLERATE		11025	// Hz
+
+// What is asked of the audio device. SDL converts for the device
+//  if it has to, so the output is always signed 16 bit stereo.
+// With SDL2_mixer the device is shared with the music,
+//  which wants a better rate than the sound effects need.
+#ifdef HAVE_SDL_MIXER
+#define OUTPUTRATE		44100
+#define SAMPLECOUNT		1024
+#else
+#define OUTPUTRATE		SAMPLERATE
+#define SAMPLECOUNT		512
+#endif
 
 // The game passes volumes of 0..15.
 // The lookup tables below cover 0..127.
@@ -97,8 +109,9 @@ typedef struct
 
 } mixchannel_t;
 
-// Shared with the audio thread: lock the device before touching it.
+// Shared with the audio thread: take sfxlock before touching it.
 static mixchannel_t	channels[NUM_CHANNELS];
+static SDL_mutex*	sfxlock;
 
 // Pitch to stepping lookup.
 static int		steptable[256];
@@ -106,7 +119,9 @@ static int		steptable[256];
 // Volume lookups.
 static int		vol_lookup[128*256];
 
+#ifndef HAVE_SDL_MIXER
 static SDL_AudioDeviceID	audiodevice;
+#endif
 static boolean			soundup;
 
 
@@ -158,7 +173,7 @@ I_SetChannelVolume
 
 //
 // The stepping for a sound effect at a given pitch (128 is unchanged),
-//  allowing for effects recorded at other than the mixing rate.
+//  allowing for the rate the effect was recorded at.
 //
 static unsigned int I_StepForPitch(int sfxid, int pitch)
 {
@@ -168,7 +183,7 @@ static unsigned int I_StepForPitch(int sfxid, int pitch)
 	pitch = 255;
 
     return (unsigned int)
-	((Uint64)steptable[pitch] * rates[sfxid] / SAMPLERATE);
+	((Uint64)steptable[pitch] * rates[sfxid] / OUTPUTRATE);
 }
 
 
@@ -239,7 +254,7 @@ static void I_LoadSfx(int sfxid)
 //  which is maintained as a given number
 //  (eight, usually) of internal channels.
 // Returns a handle.
-// Call with the audio device locked.
+// Call with sfxlock held.
 //
 static int
 addsfx
@@ -330,7 +345,7 @@ addsfx
 }
 
 
-// Call with the audio device locked.
+// Call with sfxlock held.
 static mixchannel_t* I_ChannelForHandle(int handle)
 {
     int		i;
@@ -380,16 +395,6 @@ void I_SetSfxVolume(int volume)
   snd_SfxVolume = volume;
 }
 
-// MUSIC API - dummy. Some code from DOS version.
-void I_SetMusicVolume(int volume)
-{
-  // Internal state variable.
-  snd_MusicVolume = volume;
-  // Now set volume on output device.
-  // Whatever( snd_MusciVolume );
-}
-
-
 //
 // Retrieve the raw data lump index
 //  for a given SFX name.
@@ -425,9 +430,9 @@ I_StartSound
     if (!soundup || id <= 0 || id >= NUMSFX || !sfxdata[id])
 	return 0;
 
-    SDL_LockAudioDevice(audiodevice);
+    SDL_LockMutex(sfxlock);
     handle = addsfx( id, vol, pitch, sep );
-    SDL_UnlockAudioDevice(audiodevice);
+    SDL_UnlockMutex(sfxlock);
 
     return handle;
 }
@@ -441,11 +446,11 @@ void I_StopSound (int handle)
     if (!soundup)
 	return;
 
-    SDL_LockAudioDevice(audiodevice);
+    SDL_LockMutex(sfxlock);
     channel = I_ChannelForHandle(handle);
     if (channel)
 	channel->data = 0;
-    SDL_UnlockAudioDevice(audiodevice);
+    SDL_UnlockMutex(sfxlock);
 }
 
 
@@ -456,9 +461,9 @@ int I_SoundIsPlaying(int handle)
     if (!soundup)
 	return 0;
 
-    SDL_LockAudioDevice(audiodevice);
+    SDL_LockMutex(sfxlock);
     playing = I_ChannelForHandle(handle) != NULL;
-    SDL_UnlockAudioDevice(audiodevice);
+    SDL_UnlockMutex(sfxlock);
 
     return playing;
 }
@@ -471,12 +476,12 @@ int I_SoundIsPlaying(int handle)
 //  channels, retrieves a given number of samples
 //  from the raw sound data, modifies it according
 //  to the current (internal) channel parameters,
-//  mixes the per channel samples into the output,
+//  and adds the per channel samples to the output,
 //  clamping it to the allowed range.
 //
-// SDL calls this on its audio thread whenever the
-//  device wants more, with the device already locked.
-// The output is signed 16 bit stereo, left first.
+// This runs on the audio thread whenever the device wants more.
+// The output is signed 16 bit stereo, left first,
+//  and already holds the music when there is any.
 //
 static void I_MixAudio(void* userdata, Uint8* stream, int len)
 {
@@ -496,12 +501,14 @@ static void I_MixAudio(void* userdata, Uint8* stream, int len)
     out = (Sint16*)stream;
     outend = out + (len / sizeof(Sint16));
 
+    SDL_LockMutex(sfxlock);
+
     // Mix sounds into the output, one left/right pair at a time.
     while (out < outend)
     {
-	// Reset left/right value.
-	dl = 0;
-	dr = 0;
+	// Start from what is there.
+	dl = out[0];
+	dr = out[1];
 
 	for ( chan = 0; chan < NUM_CHANNELS; chan++ )
 	{
@@ -546,6 +553,34 @@ static void I_MixAudio(void* userdata, Uint8* stream, int len)
 	*out++ = dl;
 	*out++ = dr;
     }
+
+    SDL_UnlockMutex(sfxlock);
+}
+
+#ifndef HAVE_SDL_MIXER
+//
+// Without SDL2_mixer, SDL asks for the sound directly,
+//  and hands over a buffer with nothing meaningful in it.
+//
+static void I_AudioCallback(void* userdata, Uint8* stream, int len)
+{
+    memset(stream, 0, len);
+    I_MixAudio(userdata, stream, len);
+}
+#endif
+
+
+//
+// True once the audio device is open for SDL2_mixer,
+//  so that music can play. See i_music.c.
+//
+boolean I_MixerOpen(void)
+{
+#ifdef HAVE_SDL_MIXER
+    return soundup;
+#else
+    return false;
+#endif
 }
 
 
@@ -576,26 +611,31 @@ I_UpdateSoundParams
     if (!soundup)
 	return;
 
-    SDL_LockAudioDevice(audiodevice);
+    SDL_LockMutex(sfxlock);
     channel = I_ChannelForHandle(handle);
     if (channel)
     {
 	I_SetChannelVolume(channel, vol, sep);
 	channel->step = I_StepForPitch(channel->id, pitch);
     }
-    SDL_UnlockAudioDevice(audiodevice);
+    SDL_UnlockMutex(sfxlock);
 }
 
 
 
 
 void I_ShutdownSound(void)
-{
+{    
     if (!soundup)
 	return;
     soundup = false;
 
+#ifdef HAVE_SDL_MIXER
+    Mix_SetPostMix(NULL, NULL);
+    Mix_CloseAudio();
+#else
     SDL_CloseAudioDevice(audiodevice);
+#endif
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
@@ -606,10 +646,12 @@ void I_ShutdownSound(void)
 
 void
 I_InitSound()
-{
+{ 
+#ifndef HAVE_SDL_MIXER
   SDL_AudioSpec	wanted;
+#endif
   int		i;
-
+  
   if (M_CheckParm("-nosound"))
       return;
 
@@ -620,14 +662,26 @@ I_InitSound()
       return;
   }
 
+  sfxlock = SDL_CreateMutex();
+
+  // No format changes allowed: SDL converts for the device if it has to.
+#ifdef HAVE_SDL_MIXER
+  if (Mix_OpenAudioDevice(OUTPUTRATE, AUDIO_S16SYS, 2, SAMPLECOUNT,
+			  NULL, 0) < 0)
+  {
+      fprintf(stderr, "I_InitSound: no sound, could not open a device: %s\n",
+	      Mix_GetError());
+      SDL_QuitSubSystem(SDL_INIT_AUDIO);
+      return;
+  }
+#else
   memset(&wanted, 0, sizeof(wanted));
-  wanted.freq = SAMPLERATE;
+  wanted.freq = OUTPUTRATE;
   wanted.format = AUDIO_S16SYS;
   wanted.channels = 2;
   wanted.samples = SAMPLECOUNT;
-  wanted.callback = I_MixAudio;
+  wanted.callback = I_AudioCallback;
 
-  // No format changes allowed: SDL converts for the device if it has to.
   audiodevice = SDL_OpenAudioDevice(NULL, 0, &wanted, NULL, 0);
   if (!audiodevice)
   {
@@ -636,6 +690,7 @@ I_InitSound()
       SDL_QuitSubSystem(SDL_INIT_AUDIO);
       return;
   }
+#endif
 
   fprintf(stderr, "I_InitSound: configured audio device\n" );
 
@@ -665,72 +720,13 @@ I_InitSound()
   fprintf( stderr, "I_InitSound: pre-cached all sound data\n");
 
   soundup = true;
+#ifdef HAVE_SDL_MIXER
+  // The sound effects are added on top of whatever the mixer plays.
+  Mix_SetPostMix(I_MixAudio, NULL);
+#else
   SDL_PauseAudioDevice(audiodevice, 0);
+#endif
 
   // Finished initialization.
   fprintf(stderr, "I_InitSound: sound module ready\n");
-}
-
-
-
-
-//
-// MUSIC API.
-// Still no music done.
-// Remains. Dummies.
-//
-void I_InitMusic(void)		{ }
-void I_ShutdownMusic(void)	{ }
-
-static int	looping=0;
-static int	musicdies=-1;
-
-void I_PlaySong(int handle, int looping)
-{
-  // UNUSED.
-  handle = looping = 0;
-  musicdies = gametic + TICRATE*30;
-}
-
-void I_PauseSong (int handle)
-{
-  // UNUSED.
-  handle = 0;
-}
-
-void I_ResumeSong (int handle)
-{
-  // UNUSED.
-  handle = 0;
-}
-
-void I_StopSong(int handle)
-{
-  // UNUSED.
-  handle = 0;
-
-  looping = 0;
-  musicdies = 0;
-}
-
-void I_UnRegisterSong(int handle)
-{
-  // UNUSED.
-  handle = 0;
-}
-
-int I_RegisterSong(void* data)
-{
-  // UNUSED.
-  data = NULL;
-
-  return 1;
-}
-
-// Is the song playing?
-int I_QrySongPlaying(int handle)
-{
-  // UNUSED.
-  handle = 0;
-  return looping || musicdies > gametic;
 }
