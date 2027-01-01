@@ -622,10 +622,14 @@ boolean G_Responder (event_t* ev)
 // The columns are: gametic, leveltime, the index into the random
 //  number table, the number of map objects and a hash over them,
 //  then for each player in the game: x y z angle momx momy momz
-//  health armor kills items secrets.
+//  health armor kills items secrets, weapon in hand, the four counts
+//  of ammunition, and the weapons owned (bit 0 for the first).
 // The hash is 32 bit FNV-1a over type, x, y, z, angle, momx, momy,
-//  momz, health, state number and tics of each map object, in
-//  thinker order, each taken as four bytes, low byte first.
+//  momz, health, state number, tics, flags and target of each map
+//  object, in thinker order, and then floorheight and ceilingheight
+//  of each sector, each taken as four bytes, low byte first. The
+//  target is the place of that object in the same order, from 0, or
+//  -1 when there is none or it has been removed.
 //
 static unsigned int G_TraceHash(unsigned int hash, unsigned int value)
 {
@@ -638,6 +642,26 @@ static unsigned int G_TraceHash(unsigned int hash, unsigned int value)
 	value >>= 8;
     }
     return hash;
+}
+
+// The place of a map object among those the hash goes over.
+static int G_TraceIndex(mobj_t* mo)
+{
+    thinker_t*	th;
+    int		i = 0;
+
+    if (!mo)
+	return -1;
+
+    for (th = thinkercap.next ; th != &thinkercap ; th = th->next)
+    {
+	if (th->function.acp1 != (actionf_p1)P_MobjThinker)
+	    continue;
+	if ((mobj_t *)th == mo)
+	    return i;
+	i++;
+    }
+    return -1;
 }
 
 void G_TraceTic (void)
@@ -653,6 +677,8 @@ void G_TraceTic (void)
     unsigned int	hash;
     int			count;
     int			i;
+    int			j;
+    int			owned;
 
     if (!checked)
     {
@@ -688,7 +714,15 @@ void G_TraceTic (void)
 	hash = G_TraceHash (hash, mo->health);
 	hash = G_TraceHash (hash, (unsigned int)(mo->state - states));
 	hash = G_TraceHash (hash, mo->tics);
+	hash = G_TraceHash (hash, mo->flags);
+	hash = G_TraceHash (hash, G_TraceIndex (mo->target));
 	count++;
+    }
+
+    for (i=0 ; i<numsectors ; i++)
+    {
+	hash = G_TraceHash (hash, sectors[i].floorheight);
+	hash = G_TraceHash (hash, sectors[i].ceilingheight);
     }
 
     fprintf (tracefile, "%d %d %d %d %08x",
@@ -705,9 +739,19 @@ void G_TraceTic (void)
 		 p->mo->momx, p->mo->momy, p->mo->momz,
 		 p->health, p->armorpoints,
 		 p->killcount, p->itemcount, p->secretcount);
+
+	owned = 0;
+	for (j=0 ; j<NUMWEAPONS ; j++)
+	    if (p->weaponowned[j])
+		owned |= 1<<j;
+	fprintf (tracefile, " %d %d %d %d %d %d", p->readyweapon,
+		 p->ammo[am_clip], p->ammo[am_shell],
+		 p->ammo[am_cell], p->ammo[am_misl], owned);
     }
 
     fputc ('\n', tracefile);
+    // so that a game that crashes leaves every tic before it
+    fflush (tracefile);
 }
 
 

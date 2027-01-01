@@ -86,9 +86,10 @@ Checking another build or port against this one
 
 The game is deterministic: the same demo gives the same game, tic
 for tic. "-trace <file>" writes one line per tic with the position of
-the random number table, a hash over every map object, and each
-player's position, momentum, health, armor and counts. The exact
-columns are described at G_TraceTic in g_game.c.
+the random number table, a hash over every map object and the heights
+of every sector, and each player's position, momentum, health, armor,
+counts, weapons and ammunition. The exact columns are described at
+G_TraceTic in g_game.c.
 
   build/doom -timedemo demo1 -trace demo1.txt
 
