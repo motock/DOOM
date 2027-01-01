@@ -1,0 +1,27 @@
+name: rust
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: rustdoom
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Installs what rust-toolchain.toml names.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo test
+      # Warnings do not fail this: the code still has about thirty of
+      # style. Add `-- -D warnings` once they are gone.
+      - run: cargo clippy --all-targets
+      - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      - run: cargo build --features sdl2 --bin rustdoom-sdl
