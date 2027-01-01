@@ -3,9 +3,8 @@
 //! After the `p_*.c` files. The state those keep in global variables
 //! is held in a `World`.
 //!
-//! So far: a level is set up and its things spawned, players walk,
-//! things move and fall and collide, and weapons are raised, lowered
-//! and changed. What is still missing is listed in `todo.rs`.
+//! Only what the monsters of DOOM II alone do is missing. Wanting it is
+//! noted in `World::unported`; see `todo.rs`.
 
 pub mod ceiling;
 pub mod demo;

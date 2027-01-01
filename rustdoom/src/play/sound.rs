@@ -3,8 +3,7 @@
 //! from which side it comes are worked out at once, since things move
 //! on, and its pitch is taken from the random numbers at once, since
 //! others take from them too. What is left, finding a channel and
-//! playing the sound, is for whoever takes [`World::sounds`]; see
-//! `crate::sound`.
+//! playing the sound, is for whoever takes [`World::sounds`].
 
 use super::thinker::ThinkerId;
 use super::World;

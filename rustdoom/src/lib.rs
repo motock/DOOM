@@ -19,10 +19,20 @@
 //! - [`wad`]: reading WAD files (`w_wad.c`)
 //! - [`rdata`]: wall textures, flats and light tables (`r_data.c`)
 //! - [`level`]: loading a map (`p_setup.c`)
-//! - [`play`]: the play simulation, so far setting up a level and
-//!   spawning its things (`p_setup.c`, `p_mobj.c`)
+//! - [`play`]: the play simulation, everything that happens in a
+//!   level (`p_*.c`)
 //! - [`render`]: drawing the view (`r_main.c`, `r_bsp.c`, `r_segs.c`,
-//!   `r_plane.c`, `r_draw.c`)
+//!   `r_plane.c`, `r_things.c`, `r_draw.c`)
+//! - [`game`]: the game around the levels (`g_game.c`)
+//! - [`intermission`] and [`finale`]: the screens between and after
+//!   the levels (`wi_stuff.c`, `f_finale.c`)
+//! - [`menu`]: the menus (`m_menu.c`)
+//! - [`status_bar`], [`hud`] and [`automap`]: what is drawn over and
+//!   below the view (`st_stuff.c`, `hu_stuff.c`, `am_map.c`)
+//! - [`sounds`]: the tables of sounds and music (`sounds.c`)
+//! - [`video`] and [`wipe`]: drawing pictures and the melt between
+//!   screens (`v_video.c`, `f_wipe.c`)
+//! - [`doom`]: a tic and a frame of everything (`d_main.c`)
 
 pub mod angle;
 pub mod automap;
