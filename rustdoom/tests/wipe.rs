@@ -36,6 +36,8 @@ fn fnv(bytes: &[u8]) -> u32 {
 fn screens_melt_as_in_the_c_game() {
     let Some(wad) = shareware_wad() else { return };
     let mut doom = Doom::new(&wad, GameMode::Shareware).unwrap();
+    // The C game's sounds were cut out when it was recorded.
+    doom.game.set_sound_starts(false);
     doom.play_demo("DEMO1").unwrap();
 
     let mut theirs = include_str!("demos/wipe1.txt").lines().map(|line| {

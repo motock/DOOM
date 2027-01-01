@@ -2,6 +2,7 @@
 
 use super::map::{aprox_distance, MELEERANGE};
 use super::player::CF_NOMOMENTUM;
+use super::sound::Origin;
 use super::thinker::ThinkerId;
 use super::World;
 use crate::angle::{Angle, ANG45};
@@ -222,7 +223,10 @@ impl World {
 
         m.flags &= !MF_MISSILE;
 
-        // The death sound starts here in the original.
+        let deathsound = m.info().deathsound;
+        if deathsound != 0 {
+            self.mobj_sound(mo, deathsound);
+        }
     }
 
     /// `P_XYMovement`
@@ -421,6 +425,7 @@ impl World {
                 m.momz = -m.momz;
             }
 
+            let mut oof = false;
             if m.momz.0 < 0 {
                 if let Some(p) = m.player {
                     if m.momz < -Fixed(GRAVITY.0 * 8) {
@@ -429,11 +434,16 @@ impl World {
                         // after hitting the ground (hard),
                         // and utter appropriate sound.
                         self.players[p].deltaviewheight = m.momz >> 3;
+                        oof = true;
                     }
                 }
                 m.momz = Fixed::ZERO;
             }
             m.z = m.floorz;
+            if oof {
+                self.mobj_sound(mo, SFX_OOF);
+            }
+            let m = self.thinkers.mobj_mut(mo);
 
             if m.flags & MF_MISSILE != 0 && m.flags & MF_NOCLIP == 0 {
                 self.explode_missile(mo);
@@ -484,12 +494,16 @@ impl World {
         // spawn a teleport fog at old spot
         // because of removal of the body?
         let floor = self.level.sectors[self.level.subsectors[subsector].sector].floorheight;
-        self.spawn_mobj(mx, my, floor, MT_TFOG);
+        let fog = self.spawn_mobj(mx, my, floor, MT_TFOG);
+        // initiate teleport sound
+        self.mobj_sound(fog, SFX_TELEPT);
 
         // spawn a teleport fog at the new spot
         let ss = point_in_subsector(&self.level, x, y);
         let floor = self.level.sectors[self.level.subsectors[ss].sector].floorheight;
-        self.spawn_mobj(x, y, floor, MT_TFOG);
+        let fog = self.spawn_mobj(x, y, floor, MT_TFOG);
+
+        self.mobj_sound(fog, SFX_TELEPT);
 
         // spawn the new monster
         let z = if MOBJINFO[kind].flags & MF_SPAWNCEILING != 0 {
@@ -597,7 +611,8 @@ impl World {
         // unlink from sector and block lists
         self.unset_thing_position(mobj);
 
-        // The thing's sounds stop here in the original.
+        // stop any playing sound
+        self.stop_sound(Origin::Mobj(mobj));
 
         // free block
         self.thinkers.remove(mobj);
@@ -628,7 +643,8 @@ impl World {
         // spawn a teleport fog at the new spot
         let ss = point_in_subsector(&self.level, x, y);
         let floor = self.level.sectors[self.level.subsectors[ss].sector].floorheight;
-        self.spawn_mobj(x, y, floor, MT_IFOG);
+        let fog = self.spawn_mobj(x, y, floor, MT_IFOG);
+        self.mobj_sound(fog, SFX_ITMBK);
 
         // find which type to spawn
         let i = MOBJINFO
@@ -736,6 +752,11 @@ impl World {
 
         let th = self.spawn_mobj(sx, sy, sz + Fixed::from_int(4 * 8), kind);
 
+        let seesound = MOBJINFO[kind].seesound;
+        if seesound != 0 {
+            self.mobj_sound(th, seesound);
+        }
+
         let mut an = point_to_angle2(sx, sy, dx, dy);
 
         // fuzzy player
@@ -793,6 +814,11 @@ impl World {
         };
 
         let th = self.spawn_mobj(x, y, z, kind);
+
+        let seesound = MOBJINFO[kind].seesound;
+        if seesound != 0 {
+            self.mobj_sound(th, seesound);
+        }
 
         let t = self.thinkers.mobj_mut(th);
         t.target = Some(source);

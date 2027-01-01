@@ -54,14 +54,18 @@ impl World {
             }
 
             // spawn teleport fog at source and destination
-            self.spawn_mobj(oldx, oldy, oldz, MT_TFOG);
+            let fog = self.spawn_mobj(oldx, oldy, oldz, MT_TFOG);
+            self.mobj_sound(fog, SFX_TELEPT);
             let an = mangle.fine();
-            self.spawn_mobj(
+            let fog = self.spawn_mobj(
                 mx + Fixed(20i32.wrapping_mul(fine_cosine(an).0)),
                 my + Fixed(20i32.wrapping_mul(fine_sine(an).0)),
                 z,
                 MT_TFOG,
             );
+
+            // emit sound, where?
+            self.mobj_sound(fog, SFX_TELEPT);
 
             let t = self.thinkers.mobj_mut(thing);
             // don't move for a bit

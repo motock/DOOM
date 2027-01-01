@@ -2,10 +2,12 @@
 
 use super::inter::{PD_BLUEK, PD_BLUEO, PD_REDK, PD_REDO, PD_YELLOWK, PD_YELLOWO};
 use super::player::*;
+use super::sound::Origin;
 use super::spec::MoveResult;
 use super::thinker::{Think, ThinkerId};
 use super::World;
 use crate::fixed::{Fixed, FRACUNIT};
+use crate::info::{SFX_BDCLS, SFX_BDOPN, SFX_DORCLS, SFX_DOROPN, SFX_OOF};
 
 pub const VDOORSPEED: Fixed = Fixed(FRACUNIT.0 * 2);
 pub const VDOORWAIT: i32 = 150;
@@ -46,9 +48,18 @@ impl World {
                 door.topcountdown -= 1;
                 if door.topcountdown == 0 {
                     match door.kind {
-                        // time to go back down
-                        DoorKind::BlazeRaise | DoorKind::Normal => door.direction = -1,
-                        DoorKind::Close30ThenOpen => door.direction = 1,
+                        DoorKind::BlazeRaise => {
+                            door.direction = -1; // time to go back down
+                            self.sector_sound(door.sector, SFX_BDCLS);
+                        }
+                        DoorKind::Normal => {
+                            door.direction = -1; // time to go back down
+                            self.sector_sound(door.sector, SFX_DORCLS);
+                        }
+                        DoorKind::Close30ThenOpen => {
+                            door.direction = 1;
+                            self.sector_sound(door.sector, SFX_DOROPN);
+                        }
                         _ => {}
                     }
                 }
@@ -59,6 +70,7 @@ impl World {
                 if door.topcountdown == 0 && door.kind == DoorKind::RaiseIn5Mins {
                     door.direction = 1;
                     door.kind = DoorKind::Normal;
+                    self.sector_sound(door.sector, SFX_DOROPN);
                 }
             }
             -1 => {
@@ -67,10 +79,13 @@ impl World {
                 let res = self.move_plane(door.sector, door.speed, floor, false, 1, door.direction);
                 if res == MoveResult::PastDest {
                     match door.kind {
-                        DoorKind::BlazeRaise
-                        | DoorKind::BlazeClose
-                        | DoorKind::Normal
-                        | DoorKind::Close => {
+                        DoorKind::BlazeRaise | DoorKind::BlazeClose => {
+                            self.level.sectors[door.sector].specialdata = None;
+                            // unlink and free
+                            self.thinkers.remove(id);
+                            self.sector_sound(door.sector, SFX_BDCLS);
+                        }
+                        DoorKind::Normal | DoorKind::Close => {
                             self.level.sectors[door.sector].specialdata = None;
                             // unlink and free
                             self.thinkers.remove(id);
@@ -85,7 +100,10 @@ impl World {
                     match door.kind {
                         // DO NOT GO BACK UP!
                         DoorKind::BlazeClose | DoorKind::Close => {}
-                        _ => door.direction = 1,
+                        _ => {
+                            door.direction = 1;
+                            self.sector_sound(door.sector, SFX_DOROPN);
+                        }
                     }
                 }
             }
@@ -136,6 +154,7 @@ impl World {
                 let has = self.players[p].cards[card] || self.players[p].cards[skull];
                 if !has {
                     self.players[p].message = Some(message);
+                    self.start_sound(Origin::None, SFX_OOF);
                 }
                 has
             }
@@ -204,23 +223,32 @@ impl World {
                     door.topheight = below_neighbours;
                     door.direction = -1;
                     door.speed = Fixed(VDOORSPEED.0 * 4);
+                    self.sector_sound(sec, SFX_BDCLS);
                 }
                 DoorKind::Close => {
                     door.topheight = below_neighbours;
                     door.direction = -1;
+                    self.sector_sound(sec, SFX_DORCLS);
                 }
                 DoorKind::Close30ThenOpen => {
                     door.topheight = self.level.sectors[sec].ceilingheight;
                     door.direction = -1;
+                    self.sector_sound(sec, SFX_DORCLS);
                 }
                 DoorKind::BlazeRaise | DoorKind::BlazeOpen => {
                     door.direction = 1;
                     door.topheight = below_neighbours;
                     door.speed = Fixed(VDOORSPEED.0 * 4);
+                    if door.topheight != self.level.sectors[sec].ceilingheight {
+                        self.sector_sound(sec, SFX_BDOPN);
+                    }
                 }
                 DoorKind::Normal | DoorKind::Open => {
                     door.direction = 1;
                     door.topheight = below_neighbours;
+                    if door.topheight != self.level.sectors[sec].ceilingheight {
+                        self.sector_sound(sec, SFX_DOROPN);
+                    }
                 }
                 DoorKind::RaiseIn5Mins => {}
             }
@@ -276,6 +304,14 @@ impl World {
                 }
                 return;
             }
+        }
+
+        // for proper sound
+        match special {
+            // BLAZING DOOR RAISE, BLAZING DOOR OPEN
+            117 | 118 => self.sector_sound(sec, SFX_BDOPN),
+            // NORMAL DOOR SOUND, LOCKED DOOR SOUND
+            _ => self.sector_sound(sec, SFX_DOROPN),
         }
 
         // new door thinker

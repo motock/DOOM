@@ -22,6 +22,7 @@ mod pspr;
 pub mod reborn;
 pub mod saveg;
 mod sight;
+pub mod sound;
 pub mod spec;
 pub mod switch;
 mod telept;
@@ -180,6 +181,10 @@ pub struct Carry {
     /// The random numbers go on from one level to the next.
     pub rng: Random,
     pub speeds: Speeds,
+    /// Maximum volume of a sound effect, 0-15 (`snd_SfxVolume`).
+    pub snd_sfx_volume: i32,
+    /// Whether sounds are started: see [`World::sound_starts`].
+    pub sound_starts: bool,
 }
 
 impl Carry {
@@ -196,6 +201,8 @@ impl Carry {
         speeds.new_game(Skill::Baby, settings.skill, settings.fastparm);
 
         Carry {
+            snd_sfx_volume: 8,
+            sound_starts: true,
             players,
             // M_ClearRandom
             rng: Random::default(),
@@ -267,6 +274,15 @@ pub struct World {
     /// Set when the player at the screen dies: the map, if it is up,
     /// is to go away (`AM_Stop`).
     pub am_stop: bool,
+    /// The sounds started and stopped, in order, for whoever plays
+    /// them to take.
+    pub sounds: Vec<sound::SoundEvent>,
+    /// Maximum volume of a sound effect, 0-15 (`snd_SfxVolume`).
+    pub snd_sfx_volume: i32,
+    /// Whether sounds are started at all. Starting one takes a number
+    /// from those that do not affect play, so this is told in what
+    /// the status bar shows.
+    pub sound_starts: bool,
     /// Set when the player at the screen is put in the level: the
     /// status bar is to start over (`ST_Start`).
     pub st_start: bool,
@@ -356,6 +372,9 @@ impl World {
             bulletslope: Fixed::ZERO,
             st_start: false,
             am_stop: false,
+            sounds: Vec::new(),
+            snd_sfx_volume: carry.snd_sfx_volume,
+            sound_starts: carry.sound_starts,
             unported: Vec::new(),
             leveltime: 0,
             totalkills: 0,

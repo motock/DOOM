@@ -69,7 +69,12 @@ impl World {
             Action::Light0 => self.players[player].extralight = 0,
             Action::Light1 => self.players[player].extralight = 1,
             Action::Light2 => self.players[player].extralight = 2,
-            Action::ReFire | Action::CloseShotgun2 => self.a_refire_weapon(player),
+            Action::ReFire => self.a_refire_weapon(player),
+            Action::CloseShotgun2 => {
+                let mo = self.body(player);
+                self.mobj_sound(mo, SFX_DBCLS);
+                self.a_refire_weapon(player)
+            }
             Action::CheckReload => _ = self.check_ammo(player),
             Action::GunFlash => self.a_gun_flash(player),
             Action::Punch => self.a_punch(player),
@@ -82,7 +87,15 @@ impl World {
             Action::FireShotgun2 => self.a_fire_shotgun2(player),
             Action::FireCGun => self.a_fire_cgun(player, position),
             // These only make a sound.
-            Action::BFGsound | Action::OpenShotgun2 | Action::LoadShotgun2 => {}
+            Action::BFGsound | Action::OpenShotgun2 | Action::LoadShotgun2 => {
+                let mo = self.body(player);
+                let sfx = match action {
+                    Action::BFGsound => SFX_BFG,
+                    Action::OpenShotgun2 => SFX_DBOPN,
+                    _ => SFX_DBLOAD,
+                };
+                self.mobj_sound(mo, sfx);
+            }
             other => panic!("not a weapon's action: {other:?}"),
         }
     }
@@ -95,7 +108,12 @@ impl World {
             p.pendingweapon = p.readyweapon;
         }
 
-        // The chainsaw starts its sound here in the original.
+        if p.pendingweapon == WP_CHAINSAW {
+            if let Some(mo) = p.mo {
+                self.mobj_sound(mo, SFX_SAWUP);
+            }
+        }
+        let p = &mut self.players[player];
 
         let newstate = WEAPONINFO[p.pendingweapon].upstate;
 
@@ -220,7 +238,11 @@ impl World {
             self.set_mobj_state(mo, S_PLAY);
         }
 
-        // The chainsaw idles here in the original.
+        if self.players[player].readyweapon == WP_CHAINSAW
+            && self.players[player].psprites[position].state == Some(S_SAW)
+        {
+            self.mobj_sound(mo, SFX_SAWIDL);
+        }
 
         // check for change
         //  if player is dead, put the weapon away
@@ -370,6 +392,7 @@ impl World {
 
         // turn to face target
         if let Some(target) = self.mv.linetarget {
+            self.mobj_sound(mo, SFX_PUNCH);
             let (tx, ty) = (self.thinkers.mobj(target).x, self.thinkers.mobj(target).y);
             let m = self.thinkers.mobj_mut(mo);
             m.angle = point_to_angle2(m.x, m.y, tx, ty);
@@ -389,8 +412,10 @@ impl World {
         self.line_attack(mo, angle, range, slope, damage);
 
         let Some(target) = self.mv.linetarget else {
+            self.mobj_sound(mo, SFX_SAWFUL);
             return;
         };
+        self.mobj_sound(mo, SFX_SAWHIT);
 
         // turn to face target
         let (tx, ty) = (self.thinkers.mobj(target).x, self.thinkers.mobj(target).y);
@@ -466,6 +491,7 @@ impl World {
     /// it is the first, or several that scatter.
     fn a_fire_bullets(&mut self, player: usize, shots: i32, flash: usize) {
         let mo = self.body(player);
+        self.mobj_sound(mo, if shots == 1 { SFX_PISTOL } else { SFX_SHOTGN });
         self.set_mobj_state(mo, S_PLAY_ATK2);
         self.use_ammo(player, 1);
         self.flash(player, flash);
@@ -485,6 +511,7 @@ impl World {
     /// `A_FireShotgun2`
     fn a_fire_shotgun2(&mut self, player: usize) {
         let mo = self.body(player);
+        self.mobj_sound(mo, SFX_DSHTGN);
         self.set_mobj_state(mo, S_PLAY_ATK2);
         self.use_ammo(player, 2);
         self.flash(player, 0);
@@ -502,6 +529,9 @@ impl World {
 
     /// `A_FireCGun`
     fn a_fire_cgun(&mut self, player: usize, position: usize) {
+        let body = self.body(player);
+        self.mobj_sound(body, SFX_PISTOL);
+
         let ammo = WEAPONINFO[self.players[player].readyweapon].ammo;
         if self.players[player].ammo[ammo] == 0 {
             return;

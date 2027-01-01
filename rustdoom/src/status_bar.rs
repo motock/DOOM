@@ -282,6 +282,8 @@ pub struct StatusBar {
 
     /// Music a cheat code asked for.
     pub music: Option<Music>,
+    /// The same, for whoever plays it to take away.
+    pub music_change: Option<Music>,
 }
 
 fn named<'a>(wad: &'a Wad, name: &str) -> Result<Patch<'a>, WadError> {
@@ -389,6 +391,7 @@ impl StatusBar {
             cheat_mypos: CheatSeq::new(&[0xb2, 0x26, 0xb6, 0xba, 0x2a, 0xf6, 0xea, 0xff]),
 
             music: None,
+            music_change: None,
         }
     }
 
@@ -485,6 +488,7 @@ impl StatusBar {
                         plyr.message = Some(STSTR_NOMUS);
                     } else {
                         self.music = Some(Music::Piece(number));
+                        self.music_change = self.music;
                     }
                 } else {
                     let number = (a - '1' as i32) * 9 + (b - '1' as i32);
@@ -492,6 +496,7 @@ impl StatusBar {
                         plyr.message = Some(STSTR_NOMUS);
                     } else {
                         self.music = Some(Music::Map(number));
+                        self.music_change = self.music;
                     }
                 }
             }

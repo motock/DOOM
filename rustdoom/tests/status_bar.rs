@@ -64,6 +64,8 @@ fn the_status_bar_is_drawn_as_in_the_c_game() {
     };
 
     let mut game = Game::new(GameMode::Shareware);
+    // The C game's sounds were cut out when it was recorded.
+    game.set_sound_starts(false);
     game.singledemo = true;
     game.defered_play_demo(wad.lump_by_name("DEMO1").unwrap().to_vec());
 

@@ -4,9 +4,11 @@ use super::ceiling::CeilingKind;
 use super::doors::DoorKind;
 use super::floor::{FloorKind, StairKind};
 use super::plats::PlatKind;
+use super::sound::Origin;
 use super::spec::Exit;
 use super::thinker::ThinkerId;
 use super::{GameMode, World};
+use crate::info::{SFX_SWTCHN, SFX_SWTCHX};
 use crate::level::ML_SECRET;
 use crate::rdata::PictureLookup;
 use crate::wad::{lump_name, WadError};
@@ -82,6 +84,9 @@ pub struct Button {
     pub place: ButtonWhere,
     pub btexture: i16,
     pub btimer: i32,
+    /// The sector whose middle the button's sound comes from
+    /// (`soundorg`).
+    pub soundorg: Option<usize>,
 }
 
 /// `P_InitSwitchList`: only called at game initialization. Gives the
@@ -122,6 +127,7 @@ impl World {
             return;
         }
 
+        let soundorg = self.level.lines[line].frontsector;
         match self.buttonlist.iter_mut().find(|button| button.btimer == 0) {
             Some(button) => {
                 *button = Button {
@@ -129,6 +135,7 @@ impl World {
                     place,
                     btexture: texture,
                     btimer: time,
+                    soundorg,
                 }
             }
             None => panic!("P_StartButton: no button slots left!"),
@@ -148,6 +155,21 @@ impl World {
             (s.toptexture, s.midtexture, s.bottomtexture)
         };
 
+        let mut sound = SFX_SWTCHN;
+
+        // EXIT SWITCH?
+        if self.level.lines[line].special == 11 {
+            sound = SFX_SWTCHX;
+        }
+
+        // The sound comes from wherever the first button in the list
+        // is, or from nowhere when that one is not pressed: the
+        // original names the list where it means the line.
+        let origin = match self.buttonlist[0].soundorg {
+            Some(sector) => Origin::Sector(sector),
+            None => Origin::None,
+        };
+
         for i in 0..self.switchlist.len() {
             let texture = self.switchlist[i];
             let other = self.switchlist[i ^ 1];
@@ -164,6 +186,7 @@ impl World {
             } else {
                 continue;
             };
+            self.start_sound(origin, sound);
 
             if use_again {
                 self.start_button(line, place, texture, BUTTONTIME);

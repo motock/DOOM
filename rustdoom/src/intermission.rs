@@ -7,6 +7,7 @@
 use crate::game::WbStart;
 use crate::info::{SFX_BAREXP, SFX_PISTOL, SFX_PLDETH, SFX_SGCOCK, SFX_SLOP};
 use crate::play::player::{Player, MAXPLAYERS};
+use crate::play::sound::{start_plain, SoundEvent};
 use crate::play::user::{BT_ATTACK, BT_USE};
 use crate::play::GameMode;
 use crate::random::Random;
@@ -249,8 +250,16 @@ pub struct Intermission {
 
     /// Sounds that were started, by their numbers in the sound table.
     pub sounds: Vec<usize>,
+    /// The same sounds as they are to be played, when sounds are
+    /// played at all.
+    pub started: Vec<SoundEvent>,
+    /// Maximum volume of a sound effect (`snd_SfxVolume`), or nothing
+    /// when sounds are not played.
+    pub snd_sfx_volume: Option<i32>,
     /// Music that was started.
     pub music: Option<&'static str>,
+    /// The same, for whoever plays it to take away.
+    pub music_change: Option<&'static str>,
 }
 
 impl Default for Intermission {
@@ -289,12 +298,20 @@ impl Intermission {
             anims: [[AnimState::default(); 10]; 3],
             background: vec![0; SCREENWIDTH * SCREENHEIGHT],
             sounds: Vec::new(),
+            started: Vec::new(),
+            snd_sfx_volume: None,
             music: None,
+            music_change: None,
         }
     }
 
-    fn sound(&mut self, sfx: usize) {
+    fn sound(&mut self, rng: &mut Random, sfx: usize) {
         self.sounds.push(sfx);
+        if let Some(volume) = self.snd_sfx_volume {
+            // The pitch is taken from the random numbers now: the
+            // pictures in the background take from them as well.
+            self.started.extend(start_plain(rng, sfx, volume));
+        }
     }
 
     /// The animations of the episode, when it has any.
@@ -735,13 +752,13 @@ impl Intermission {
                 }
             }
 
-            self.sound(SFX_BAREXP);
+            self.sound(rng, SFX_BAREXP);
             self.dm_state = 4;
         }
 
         if self.dm_state == 2 {
             if self.bcnt & 3 == 0 {
-                self.sound(SFX_PISTOL);
+                self.sound(rng, SFX_PISTOL);
             }
 
             let mut stillticking = false;
@@ -766,12 +783,12 @@ impl Intermission {
                 }
             }
             if !stillticking {
-                self.sound(SFX_BAREXP);
+                self.sound(rng, SFX_BAREXP);
                 self.dm_state += 1;
             }
         } else if self.dm_state == 4 {
             if self.acceleratestage {
-                self.sound(SFX_SLOP);
+                self.sound(rng, SFX_SLOP);
                 self.after_stats(rng);
             }
         } else if self.dm_state & 1 != 0 {
@@ -923,13 +940,13 @@ impl Intermission {
                     self.cnt_frags[i] = self.frag_sum(i);
                 }
             }
-            self.sound(SFX_BAREXP);
+            self.sound(rng, SFX_BAREXP);
             self.ng_state = 10;
         }
 
         if self.ng_state == 2 {
             if self.bcnt & 3 == 0 {
-                self.sound(SFX_PISTOL);
+                self.sound(rng, SFX_PISTOL);
             }
 
             let mut stillticking = false;
@@ -949,12 +966,12 @@ impl Intermission {
             }
 
             if !stillticking {
-                self.sound(SFX_BAREXP);
+                self.sound(rng, SFX_BAREXP);
                 self.ng_state += 1;
             }
         } else if self.ng_state == 4 {
             if self.bcnt & 3 == 0 {
-                self.sound(SFX_PISTOL);
+                self.sound(rng, SFX_PISTOL);
             }
 
             let mut stillticking = false;
@@ -972,12 +989,12 @@ impl Intermission {
                 }
             }
             if !stillticking {
-                self.sound(SFX_BAREXP);
+                self.sound(rng, SFX_BAREXP);
                 self.ng_state += 1;
             }
         } else if self.ng_state == 6 {
             if self.bcnt & 3 == 0 {
-                self.sound(SFX_PISTOL);
+                self.sound(rng, SFX_PISTOL);
             }
 
             let mut stillticking = false;
@@ -997,12 +1014,12 @@ impl Intermission {
             }
 
             if !stillticking {
-                self.sound(SFX_BAREXP);
+                self.sound(rng, SFX_BAREXP);
                 self.ng_state += 1 + 2 * (self.dofrags == 0) as i32;
             }
         } else if self.ng_state == 8 {
             if self.bcnt & 3 == 0 {
-                self.sound(SFX_PISTOL);
+                self.sound(rng, SFX_PISTOL);
             }
 
             let mut stillticking = false;
@@ -1023,12 +1040,12 @@ impl Intermission {
             }
 
             if !stillticking {
-                self.sound(SFX_PLDETH);
+                self.sound(rng, SFX_PLDETH);
                 self.ng_state += 1;
             }
         } else if self.ng_state == 10 {
             if self.acceleratestage {
-                self.sound(SFX_SGCOCK);
+                self.sound(rng, SFX_SGCOCK);
                 self.after_stats(rng);
             }
         } else if self.ng_state & 1 != 0 {
@@ -1157,7 +1174,7 @@ impl Intermission {
             self.cnt_secret[0] = self.secret_of(me);
             self.cnt_time = time;
             self.cnt_par = par;
-            self.sound(SFX_BAREXP);
+            self.sound(rng, SFX_BAREXP);
             self.sp_state = 10;
         }
 
@@ -1165,41 +1182,41 @@ impl Intermission {
             self.cnt_kills[0] += 2;
 
             if self.bcnt & 3 == 0 {
-                self.sound(SFX_PISTOL);
+                self.sound(rng, SFX_PISTOL);
             }
 
             if self.cnt_kills[0] >= self.kills_of(me) {
                 self.cnt_kills[0] = self.kills_of(me);
-                self.sound(SFX_BAREXP);
+                self.sound(rng, SFX_BAREXP);
                 self.sp_state += 1;
             }
         } else if self.sp_state == 4 {
             self.cnt_items[0] += 2;
 
             if self.bcnt & 3 == 0 {
-                self.sound(SFX_PISTOL);
+                self.sound(rng, SFX_PISTOL);
             }
 
             if self.cnt_items[0] >= self.items_of(me) {
                 self.cnt_items[0] = self.items_of(me);
-                self.sound(SFX_BAREXP);
+                self.sound(rng, SFX_BAREXP);
                 self.sp_state += 1;
             }
         } else if self.sp_state == 6 {
             self.cnt_secret[0] += 2;
 
             if self.bcnt & 3 == 0 {
-                self.sound(SFX_PISTOL);
+                self.sound(rng, SFX_PISTOL);
             }
 
             if self.cnt_secret[0] >= self.secret_of(me) {
                 self.cnt_secret[0] = self.secret_of(me);
-                self.sound(SFX_BAREXP);
+                self.sound(rng, SFX_BAREXP);
                 self.sp_state += 1;
             }
         } else if self.sp_state == 8 {
             if self.bcnt & 3 == 0 {
-                self.sound(SFX_PISTOL);
+                self.sound(rng, SFX_PISTOL);
             }
 
             self.cnt_time += 3;
@@ -1214,13 +1231,13 @@ impl Intermission {
                 self.cnt_par = par;
 
                 if self.cnt_time >= time {
-                    self.sound(SFX_BAREXP);
+                    self.sound(rng, SFX_BAREXP);
                     self.sp_state += 1;
                 }
             }
         } else if self.sp_state == 10 {
             if self.acceleratestage {
-                self.sound(SFX_SGCOCK);
+                self.sound(rng, SFX_SGCOCK);
                 self.after_stats(rng);
             }
         } else if self.sp_state & 1 != 0 {
@@ -1338,6 +1355,7 @@ impl Intermission {
             } else {
                 "inter"
             });
+            self.music_change = self.music;
         }
 
         self.check_for_accelerate(players);

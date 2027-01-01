@@ -19,11 +19,13 @@ use crate::info::MF_SHADOW;
 use crate::intermission::Intermission;
 use crate::play::player::{PlayerState, TicCmd, MAXPLAYERS};
 use crate::play::saveg::Reader;
+use crate::play::sound::{start_plain, SoundEvent};
 use crate::play::spec::Exit;
 use crate::play::user::{BT_ATTACK, BT_CHANGE, BT_SPECIAL, BT_USE, BT_WEAPONSHIFT};
 use crate::play::{Carry, GameMode, GameSettings, Skill, World};
 use crate::rdata::PictureLookup;
-use crate::status_bar::StatusBar;
+use crate::sounds::*;
+use crate::status_bar::{Music, StatusBar};
 use crate::wad::{lump_name, Wad, WadError};
 
 /// The version demos and saved games are marked with.
@@ -537,6 +539,10 @@ pub struct Game {
     /// What the next level takes over, while no level holds it.
     carry: Carry,
 
+    /// The sounds and the music started and stopped, in order, for
+    /// whoever plays them to take.
+    pub sounds: Vec<SoundEvent>,
+
     /// parms for world map / intermission
     pub wminfo: WbStart,
     pub secretexit: bool,
@@ -626,6 +632,7 @@ impl Game {
                 speeds: Default::default(),
                 ..Carry::new_game(&settings)
             },
+            sounds: Vec::new(),
             wminfo: WbStart::default(),
             secretexit: false,
             skytexture: 0,
@@ -680,6 +687,48 @@ impl Game {
             consoleplayer: self.consoleplayer,
             playeringame: self.playeringame,
         }
+    }
+
+    /// `S_SetSfxVolume`: the maximum volume of a sound effect, 0-15.
+    pub fn set_sfx_volume(&mut self, volume: i32) {
+        self.carry.snd_sfx_volume = volume;
+        if let Some(world) = self.world.as_mut() {
+            world.snd_sfx_volume = volume;
+        }
+    }
+
+    /// Whether sounds are started at all. They are, unless this is
+    /// called. Starting a sound takes a number from the random
+    /// numbers that do not affect play, but do pick the face in the
+    /// status bar and the like.
+    pub fn set_sound_starts(&mut self, starts: bool) {
+        self.carry.sound_starts = starts;
+        if let Some(world) = self.world.as_mut() {
+            world.sound_starts = starts;
+        }
+    }
+
+    /// `S_StartSound` with no origin: a sound from nowhere in the
+    /// level, as those of the menu are.
+    pub fn start_sound(&mut self, sfx: usize) {
+        if !self.carry.sound_starts {
+            return;
+        }
+        let volume = self.carry.snd_sfx_volume;
+        let rng = match self.world.as_mut() {
+            Some(world) => &mut world.rng,
+            None => &mut self.carry.rng,
+        };
+        self.sounds.extend(start_plain(rng, sfx, volume));
+    }
+
+    /// `S_ChangeMusic`, by the name of the piece in the table.
+    pub fn change_music(&mut self, name: &str, looping: bool) {
+        let music = S_MUSIC
+            .iter()
+            .position(|piece| *piece == name)
+            .unwrap_or_else(|| panic!("Bad music name {name}"));
+        self.sounds.push(SoundEvent::ChangeMusic { music, looping });
     }
 
     /// `M_Random`, from wherever the random numbers are just now.
@@ -745,12 +794,36 @@ impl Game {
             player.frags = Default::default();
         }
 
-        self.world = Some(World::load(
-            wad,
-            pictures,
-            self.settings(),
-            self.carry.clone(),
-        )?);
+        // S_Start: kills playing sounds at start of level, determines
+        // music if any, changes music.
+        self.sounds.push(SoundEvent::StopAll);
+        let music = if self.mode == GameMode::Commercial {
+            MUS_RUNNIN as i32 + self.map - 1
+        } else if self.episode < 4 {
+            MUS_E1M1 as i32 + (self.episode - 1) * 9 + self.map - 1
+        } else {
+            // Song - Who? - Where?
+            const SPMUS: [usize; 9] = [
+                MUS_E3M4, // American	e4m1
+                MUS_E3M2, // Romero	e4m2
+                MUS_E3M3, // Shawn	e4m3
+                MUS_E1M5, // American	e4m4
+                MUS_E2M7, // Tim 	e4m5
+                MUS_E2M4, // Romero	e4m6
+                MUS_E2M6, // J.Anderson	e4m7 CHIRON.WAD
+                MUS_E2M5, // Shawn	e4m8
+                MUS_E1M9, // Tim		e4m9
+            ];
+            SPMUS[(self.map - 1) as usize] as i32
+        };
+        self.sounds.push(SoundEvent::ChangeMusic {
+            music: music as usize,
+            looping: true,
+        });
+
+        let mut world = World::load(wad, pictures, self.settings(), self.carry.clone())?;
+        self.sounds.append(&mut world.sounds);
+        self.world = Some(world);
         // view the guy you are playing
         self.displayplayer = self.consoleplayer;
         self.action = GameAction::Nothing;
@@ -810,6 +883,9 @@ impl Game {
             let mut hud = std::mem::take(&mut self.hud);
             let eaten = hud.responder(self, ev);
             self.hud = hud;
+            for sfx in std::mem::take(&mut self.hud.sounds) {
+                self.start_sound(sfx);
+            }
             if eaten {
                 // chat ate the event
                 return true;
@@ -909,7 +985,14 @@ impl Game {
         for (i, cmd) in tic.iter().enumerate() {
             if self.playeringame[i] && cmd.buttons & BT_SPECIAL != 0 {
                 match cmd.buttons & BT_SPECIALMASK {
-                    BTS_PAUSE => self.paused ^= true,
+                    BTS_PAUSE => {
+                        self.paused ^= true;
+                        self.sounds.push(if self.paused {
+                            SoundEvent::PauseMusic
+                        } else {
+                            SoundEvent::ResumeMusic
+                        });
+                    }
                     BTS_SAVEGAME => {
                         if self.savedescription.is_empty() {
                             self.savedescription = "NET GAME".to_string();
@@ -941,6 +1024,7 @@ impl Game {
                 if !held {
                     world.ticker();
                 }
+                self.sounds.append(&mut world.sounds);
                 if std::mem::take(&mut world.am_stop) && self.automap.active {
                     // don't die in auto map, switch view prior to dying
                     self.stop_automap();
@@ -958,6 +1042,12 @@ impl Game {
                         .start(wad, self.mode, self.episode, self.map, self.consoleplayer)?;
                 }
                 self.hud.ticker(world, self.mode);
+                if self.carry.sound_starts {
+                    for sfx in std::mem::take(&mut self.hud.sounds) {
+                        self.sounds
+                            .extend(start_plain(&mut world.rng, sfx, world.snd_sfx_volume));
+                    }
+                }
 
                 // `G_ExitLevel` and `G_SecretExitLevel`
                 match world.exit.take() {
@@ -968,6 +1058,7 @@ impl Game {
             }
         }
         if self.state != GameState::Level {
+            let mut music = None;
             if let Some(world) = self.world.as_mut() {
                 // The commands go to the players in every state.
                 for i in 0..MAXPLAYERS {
@@ -978,18 +1069,43 @@ impl Game {
 
                 match self.state {
                     GameState::Intermission => {
-                        if self.intermission.ticker(&mut world.players, &mut world.rng) {
+                        self.intermission.snd_sfx_volume =
+                            world.sound_starts.then_some(world.snd_sfx_volume);
+                        let over = self
+                            .intermission
+                            .ticker(&mut world.players, &mut world.rng);
+                        self.sounds.append(&mut self.intermission.started);
+                        if let Some(name) = self.intermission.music_change.take() {
+                            music = Some(name);
+                        }
+                        if over {
                             // WI_End
                             self.world_done();
                         }
                     }
                     GameState::Finale => {
-                        if self.finale.ticker(&world.players) == FinaleAction::WorldDone {
+                        let done = self.finale.ticker(&world.players);
+                        if world.sound_starts {
+                            for sfx in std::mem::take(&mut self.finale.sounds) {
+                                self.sounds.extend(start_plain(
+                                    &mut world.rng,
+                                    sfx,
+                                    world.snd_sfx_volume,
+                                ));
+                            }
+                        }
+                        if let Some(name) = self.finale.music_change.take() {
+                            music = Some(name);
+                        }
+                        if done == FinaleAction::WorldDone {
                             self.action = GameAction::WorldDone;
                         }
                     }
                     _ => {}
                 }
+            }
+            if let Some(name) = music {
+                self.change_music(name, name != "bunny");
             }
         }
         if self.state == GameState::DemoScreen {
@@ -1175,6 +1291,17 @@ impl Game {
         let mut status_bar = std::mem::take(&mut self.status_bar);
         let eaten = status_bar.responder(self, ev);
         self.status_bar = status_bar;
+        match self.status_bar.music_change.take() {
+            Some(Music::Map(number)) => self.sounds.push(SoundEvent::ChangeMusic {
+                music: MUS_E1M1 + number as usize,
+                looping: true,
+            }),
+            Some(Music::Piece(number)) => self.sounds.push(SoundEvent::ChangeMusic {
+                music: MUS_RUNNIN + number as usize - 1,
+                looping: true,
+            }),
+            None => {}
+        }
         eaten
     }
 

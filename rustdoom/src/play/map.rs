@@ -1787,7 +1787,9 @@ impl World {
         if self.level.lines[line].special == 0 {
             self.line_opening(line);
             if self.mv.openrange.0 <= 0 {
-                // can't use through a wall (the original grunts here)
+                self.mobj_sound(self.mv.usething, SFX_NOWAY);
+
+                // can't use through a wall
                 return false;
             }
             // not a special line, but keep checking
