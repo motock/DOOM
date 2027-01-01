@@ -33,6 +33,7 @@ Done, each checked against the C code:
 | `intermission` | `wi_stuff.c` | every screen of two intermissions (97 hurried along by a demo's keys, 613 left to count up) is what the C game draws, and the game goes on at the same tic |
 | `finale` | `f_finale.c` | 306 screens of the end of the first episode are what the C game draws; the cast of DOOM II steps through its states as in the C game, but was not drawn, for want of its pictures |
 | `menu` | `m_menu.c` | 181 keys through every menu, slider, message, the typing of a save's name, quick saving and the function keys: what the menu answers and every screen it draws are what the C game's are |
+| `status_bar` | `st_stuff.c`, `st_lib.c`, `m_cheat.c` | DEMO1 with twelve cheat codes typed into it: the bar drawn before each of 2,486 tics, its face and the palette it asks for are the C game's, and so is the trace of the 5,026 tics the changed game runs |
 | `video` | `v_video.c` (drawing a picture) | through the two above |
 | `render` | `r_main.c`, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_draw.c`, `r_sky.c` | 240 views of three maps are pixel for pixel what the C game draws |
 
@@ -59,7 +60,7 @@ Saved games have the layout of the C game in this repository built
 for a 64-bit machine, so the two can load each other's files. They are
 not the files of the DOS game, whose pointers are four bytes.
 
-The words of the finale and of the menus are not kept here a second
+The words of the finale, the menus and the cheat codes are not kept here a second
 time: the build reads them from `../linuxdoom-1.10/d_englsh.h` and
 `dstrings.c`. The menu reads the names of saved games from a
 directory; what it wants beyond the game (quitting, the title, the
@@ -69,7 +70,13 @@ C game of this repository, the little animations on the maps between
 levels are stepped but never drawn, because of a slip in the original
 (`if (commercial)`).
 
-Still to come, in order: status bar, the map, sound and the
+The status bar leaves the palette it wants in `palette` and the
+music a cheat code asks for in `music`. Its face is picked with the
+same random numbers that the C game's sound code takes from, so
+until sound is written the face can look another way than in a C
+game with sound on; the check above had the C game's sounds off.
+
+Still to come, in order: the map, the heads-up messages, sound and the
 SDL2 layer. Low detail mode and the animated wall and floor pictures
 are also missing from the renderer.
 

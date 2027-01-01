@@ -21,6 +21,7 @@ use crate::play::spec::Exit;
 use crate::play::user::{BT_ATTACK, BT_CHANGE, BT_SPECIAL, BT_USE, BT_WEAPONSHIFT};
 use crate::play::{Carry, GameMode, GameSettings, Skill, World};
 use crate::rdata::PictureLookup;
+use crate::status_bar::StatusBar;
 use crate::wad::{lump_name, Wad, WadError};
 
 /// The version demos and saved games are marked with.
@@ -564,6 +565,8 @@ pub struct Game {
 
     pub savegameslot: i32,
     pub savedescription: String,
+    /// The bar at the bottom of the screen.
+    pub status_bar: StatusBar,
     /// The tally and the map between levels.
     pub intermission: Intermission,
     /// The end of an episode.
@@ -633,6 +636,7 @@ impl Game {
             recorded: None,
             savegameslot: 0,
             savedescription: String::new(),
+            status_bar: StatusBar::new(mode),
             intermission: Intermission::new(),
             finale: Finale::new(),
             startmenu: false,
@@ -781,6 +785,18 @@ impl Game {
             return wanted;
         }
 
+        if self.state == GameState::Level {
+            // (The heads-up display has the event first.)
+            let mut status_bar = std::mem::take(&mut self.status_bar);
+            let eaten = status_bar.responder(self, ev);
+            self.status_bar = status_bar;
+            if eaten {
+                // status window ate it
+                return true;
+            }
+            // (The map comes after.)
+        }
+
         if self.state == GameState::Finale && self.finale.responder(matches!(ev, Event::KeyDown(_)))
         {
             // finale ate the event
@@ -895,6 +911,10 @@ impl Game {
                 if !held {
                     world.ticker();
                 }
+                if std::mem::take(&mut world.st_start) {
+                    self.status_bar.start(world);
+                }
+                self.status_bar.ticker(world);
 
                 // `G_ExitLevel` and `G_SecretExitLevel`
                 match world.exit.take() {

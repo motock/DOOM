@@ -37,6 +37,7 @@ pub mod play;
 pub mod random;
 pub mod rdata;
 pub mod render;
+pub mod status_bar;
 pub mod tables;
 pub mod wad;
 

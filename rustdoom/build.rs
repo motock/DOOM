@@ -1,4 +1,4 @@
-//! Takes the words of the finale and of the menus from the C game's
+//! Takes the words of the finale, the menus and the status bar from the C game's
 //! `d_englsh.h` and `dstrings.c`, so that they stay in the one place
 //! they have in this repository.
 
@@ -57,6 +57,21 @@ const MENU: [&str; 20] = [
     "GAMMALVL3",
     "GAMMALVL4",
     "EMPTYSTRING",
+];
+
+const STATUS: [&str; 12] = [
+    "STSTR_MUS",
+    "STSTR_NOMUS",
+    "STSTR_DQDON",
+    "STSTR_DQDOFF",
+    "STSTR_KFAADDED",
+    "STSTR_FAADDED",
+    "STSTR_NCON",
+    "STSTR_NCOFF",
+    "STSTR_BEHOLD",
+    "STSTR_BEHOLDX",
+    "STSTR_CHOPPERS",
+    "STSTR_CLEV",
 ];
 
 /// The lines of a C file without their `//` comments, which are only
@@ -201,6 +216,9 @@ fn main() {
     let dir = env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     let dir = Path::new(&dir);
     fs::write(dir.join("finale_text.rs"), constants(&english, &FINALE))
+        .expect("the output can be written");
+
+    fs::write(dir.join("st_text.rs"), constants(&english, &STATUS))
         .expect("the output can be written");
 
     let menu = constants(&english, &MENU) + &quit_messages(&strings, &english);
