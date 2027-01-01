@@ -5,8 +5,9 @@
 #   traces/record.sh <directory> [<scenarios>]
 #
 # writes demo1.txt, demo2.txt, demo3.txt, flow.txt, save.txt,
-# cheats.txt, spawn.txt, mix*.txt and music.txt there, and for each demo
-# and changed WAD in <scenarios>/<name> a <name>.txt. See README.
+# cheats.txt, spawn.txt, mix*.txt, music.txt, default.cfg, some.cfg and
+# shot.pcx there, and for each demo and changed WAD in
+# <scenarios>/<name> a <name>.txt. See README.
 set -eu
 
 [ $# -eq 1 ] || [ $# -eq 2 ] || { echo "usage: $0 <directory> [<scenarios>]" >&2; exit 2; }
@@ -25,8 +26,7 @@ cd "$work"
 sdl=$(sdl2-config --cflags)
 cc -O2 -std=gnu99 -fwrapv -fsigned-char -fno-strict-aliasing -DNORMALUNIX \
 	$sdl -c script.c -o script.o
-make MUSIC=0 CFLAGS="-O2 -DG_Ticker=T_Ticker -DS_UpdateSounds=T_UpdateSounds" \
-	build/d_main.o build/d_net.o >/dev/null
+make MUSIC=0 CFLAGS="-O2 -DG_Ticker=T_Ticker -DS_UpdateSounds=T_UpdateSounds" build/d_main.o build/d_net.o >/dev/null
 # sound.c holds both of these.
 cc -O2 -std=gnu99 -fwrapv -fsigned-char -fno-strict-aliasing -DNORMALUNIX \
 	$sdl -c sound.c -o build/s_sound.o
@@ -84,6 +84,13 @@ mix mix3 demo3
 printf 'snd_channels 16\nsfx_volume 15\n' >loud.cfg
 mix mixloud demo1 -config loud.cfg -script volume
 play "$out/music.txt" -script music -music "$out/music.txt"
+play "$out/default.cfg" -nosound -nodraw -timedemo demo1 -script settings \
+	-out "$out/default.cfg"
+play "$out/some.cfg" -nosound -nodraw -timedemo demo1 -script settings \
+	-out "$out/some.cfg" -config "$here/../rustdoom/tests/settings/some.cfg"
+
+play DOOM00.pcx -nosound -timedemo demo1 -script shot
+mv DOOM00.pcx "$out/shot.pcx"
 
 if [ -n "$scenarios" ]; then
 	for wads in "$scenarios"/*; do
