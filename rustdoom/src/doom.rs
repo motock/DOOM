@@ -19,6 +19,7 @@ use crate::play::sound::SoundEvent;
 use crate::play::{GameMode, Skill};
 use crate::rdata::{Pictures, RenderData};
 use crate::render::{Renderer, SCREENHEIGHT, SCREENWIDTH};
+use crate::video::pcx::pcx_file;
 use crate::video::{draw_patch, Patch, GAMMATABLE};
 use crate::wad::{Wad, WadError};
 use crate::wipe::Melt;
@@ -222,6 +223,29 @@ impl<'a> Doom<'a> {
         }
     }
 
+    /// `M_ScreenShot`: writes the picture that is on the screen to the
+    /// first of `DOOM00.pcx` to `DOOM99.pcx` that is not there, next to
+    /// the saved games. The original ends the program when it can not.
+    fn screen_shot(&mut self) -> Result<(), WadError> {
+        let playpal = self.wad.lump_by_name("PLAYPAL")?;
+        let palette = playpal
+            .first_chunk::<768>()
+            .ok_or_else(|| WadError::BadLump("PLAYPAL is too short".to_string()))?;
+        let name = (0..=99)
+            .map(|i| self.menu.save_dir.join(format!("DOOM{i:02}.pcx")))
+            .find(|name| !name.exists());
+        let Some(name) = name else {
+            self.tell("no room for another screen shot!");
+            return Ok(());
+        };
+        let pcx = pcx_file(&self.screen, SCREENWIDTH, SCREENHEIGHT, palette);
+        if let Err(err) = write_file(&name, &pcx) {
+            eprintln!("could not write {}: {err}", name.display());
+            self.tell("the screen shot could not be written!");
+        }
+        Ok(())
+    }
+
     /// Carries out what the menu and the game have asked for.
     fn requests(&mut self) -> Result<(), WadError> {
         // The sounds first: a slider clicks before it moves.
@@ -251,6 +275,10 @@ impl<'a> Doom<'a> {
                 eprintln!("could not write {}: {err}", name.display());
                 self.tell("the game could not be saved!");
             }
+        }
+
+        if std::mem::take(&mut self.game.screenshot) {
+            self.screen_shot()?;
         }
 
         if self.game.quit {
