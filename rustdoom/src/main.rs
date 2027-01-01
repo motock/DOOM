@@ -6,6 +6,7 @@
 use std::process::ExitCode;
 
 use rustdoom::level::Level;
+use rustdoom::rdata::{Pictures, RenderData};
 use rustdoom::wad::{lump_name_str, Wad, WadError};
 
 fn usage() -> ExitCode {
@@ -32,7 +33,12 @@ fn lumps(path: &str) -> Result<(), WadError> {
 fn map(path: &str, name: &str) -> Result<(), WadError> {
     let mut wad = Wad::new();
     wad.add_file(path)?;
-    let level = Level::load(&wad, name)?;
+    let data = RenderData::new(&wad)?;
+    let pictures = Pictures {
+        wad: &wad,
+        data: &data,
+    };
+    let level = Level::load(&wad, name, &pictures)?;
 
     println!("{}", name.to_ascii_uppercase());
     println!("  vertexes    {}", level.vertexes.len());
@@ -43,6 +49,7 @@ fn map(path: &str, name: &str) -> Result<(), WadError> {
     println!("  subsectors  {}", level.subsectors.len());
     println!("  nodes       {}", level.nodes.len());
     println!("  things      {}", level.things.len());
+    println!("  textures    {} in the WAD", data.textures.len());
     println!(
         "  blockmap    {} x {} squares from ({}, {})",
         level.blockmap.width,

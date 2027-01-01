@@ -20,9 +20,10 @@ Done, each checked against the C code:
 | `random` | `m_random.c` | table generated from the C source |
 | `bbox` | `m_bbox.c` | unit tests |
 | `wad` | `w_wad.c` | reads the shareware WAD's 1264 lumps |
+| `rdata` | `r_data.c` | texture tables and the pixels of all 79 composited textures hash the same as in the running C game |
 | `level` | `p_setup.c` | three maps hash the same as the structures in the running C game |
 
-Still to come, in order: textures and flats, the renderer, the play
+Still to come, in order: the renderer, the play
 simulation (checked against the demo traces), then menus, status bar,
 sound and the SDL2 layer.
 

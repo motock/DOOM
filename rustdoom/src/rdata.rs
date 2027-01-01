@@ -1,0 +1,459 @@
+//! Wall textures, flats, sprite sizes and light tables, after `r_data.c`.
+//!
+//! A wall texture is put together from one or more patches, pictures
+//! stored in the WAD column by column. Where a column of a texture is
+//! covered by a single patch it is read straight from that patch.
+//! Where patches overlap, the columns are built once and kept (the
+//! "composite").
+
+use crate::fixed::Fixed;
+use crate::wad::{lump_name_from_bytes, lump_name_str, LumpName, Wad, WadError};
+
+/// A patch placed in a texture.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct TexPatch {
+    /// Where the top left of the patch goes in the texture.
+    pub originx: i32,
+    pub originy: i32,
+    /// The lump that holds the patch.
+    pub patch: usize,
+}
+
+/// A wall texture.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Texture {
+    /// Kept for looking textures up, and for switch changing.
+    pub name: LumpName,
+    pub width: i16,
+    pub height: i16,
+    /// All the patches, drawn back to front.
+    pub patches: Vec<TexPatch>,
+    /// For each column: the patch lump it is read from, or -1 for a
+    /// column of the composite.
+    pub columnlump: Vec<i16>,
+    /// For each column: where its pixels start, in that lump or in the
+    /// composite.
+    pub columnofs: Vec<u16>,
+    /// The overlapping columns, built when first asked for.
+    pub composite: Option<Vec<u8>>,
+    pub compositesize: i32,
+    /// Columns repeat across the texture through this mask.
+    pub widthmask: i32,
+    /// The height as fixed point, for texture pegging.
+    pub heightfixed: Fixed,
+}
+
+/// Everything `R_InitData` loads.
+#[derive(Clone, Debug)]
+pub struct RenderData {
+    pub textures: Vec<Texture>,
+    /// For animated walls: the texture to draw for each texture number.
+    pub texturetranslation: Vec<i32>,
+
+    /// Flats are the lumps between `F_START` and `F_END`.
+    pub firstflat: i32,
+    pub lastflat: i32,
+    pub numflats: i32,
+    /// For animated floors, as `texturetranslation`.
+    pub flattranslation: Vec<i32>,
+
+    /// Sprites are the lumps between `S_START` and `S_END`.
+    pub firstspritelump: i32,
+    pub lastspritelump: i32,
+    pub numspritelumps: i32,
+    /// Width and offsets of every sprite lump, for positioning.
+    pub spritewidth: Vec<Fixed>,
+    pub spriteoffset: Vec<Fixed>,
+    pub spritetopoffset: Vec<Fixed>,
+
+    /// The light tables: 34 maps of 256 colors each.
+    pub colormaps: Vec<u8>,
+}
+
+/// Looks up the pictures a map refers to by name.
+pub trait PictureLookup {
+    /// `R_FlatNumForName`
+    fn flat_num_for_name(&self, name: &LumpName) -> Result<i32, WadError>;
+    /// `R_TextureNumForName`
+    fn texture_num_for_name(&self, name: &LumpName) -> Result<i32, WadError>;
+}
+
+fn short(data: &[u8], at: usize) -> i16 {
+    i16::from_le_bytes([data[at], data[at + 1]])
+}
+
+fn long(data: &[u8], at: usize) -> i32 {
+    i32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
+}
+
+fn bad(what: String) -> WadError {
+    WadError::BadLump(what)
+}
+
+/// The width of a patch lump.
+fn patch_width(patch: &[u8]) -> i32 {
+    short(patch, 0) as i32
+}
+
+/// Where column `x` of a patch lump starts.
+fn patch_columnofs(patch: &[u8], x: i32) -> i32 {
+    long(patch, 8 + 4 * x as usize)
+}
+
+impl RenderData {
+    /// `R_InitData`
+    pub fn new(wad: &Wad) -> Result<RenderData, WadError> {
+        let textures = init_textures(wad)?;
+        let texturetranslation = (0..=textures.len() as i32).collect();
+
+        // R_InitFlats
+        let firstflat = wad.get_num_for_name("F_START")? as i32 + 1;
+        let lastflat = wad.get_num_for_name("F_END")? as i32 - 1;
+        let numflats = lastflat - firstflat + 1;
+        let flattranslation = (0..=numflats).collect();
+
+        // R_InitSpriteLumps
+        let firstspritelump = wad.get_num_for_name("S_START")? as i32 + 1;
+        let lastspritelump = wad.get_num_for_name("S_END")? as i32 - 1;
+        let numspritelumps = lastspritelump - firstspritelump + 1;
+        let mut spritewidth = Vec::new();
+        let mut spriteoffset = Vec::new();
+        let mut spritetopoffset = Vec::new();
+        for lump in firstspritelump..=lastspritelump {
+            let patch = wad.lump(lump as usize);
+            if patch.len() < 8 {
+                return Err(bad(format!("sprite lump {lump} is cut short")));
+            }
+            spritewidth.push(Fixed::from_int(short(patch, 0) as i32));
+            spriteoffset.push(Fixed::from_int(short(patch, 4) as i32));
+            spritetopoffset.push(Fixed::from_int(short(patch, 6) as i32));
+        }
+
+        // R_InitColormaps
+        let colormaps = wad.lump_by_name("COLORMAP")?.to_vec();
+
+        Ok(RenderData {
+            textures,
+            texturetranslation,
+            firstflat,
+            lastflat,
+            numflats,
+            flattranslation,
+            firstspritelump,
+            lastspritelump,
+            numspritelumps,
+            spritewidth,
+            spriteoffset,
+            spritetopoffset,
+            colormaps,
+        })
+    }
+
+    /// `R_CheckTextureNumForName`: the number of a texture, or -1.
+    /// A name that starts with `-` means no texture, which is number 0.
+    pub fn check_texture_num_for_name(&self, name: &LumpName) -> i32 {
+        if name[0] == b'-' {
+            return 0;
+        }
+
+        self.textures
+            .iter()
+            .position(|texture| names_match(&texture.name, name))
+            .map_or(-1, |i| i as i32)
+    }
+
+    /// `R_GetColumn`: the pixels of one column of a texture, from its
+    /// top down. The slice runs on past the end of the column.
+    pub fn get_column<'a>(&'a mut self, wad: &'a Wad, tex: i32, col: i32) -> &'a [u8] {
+        let texture = &mut self.textures[tex as usize];
+        let col = (col & texture.widthmask) as usize;
+        let lump = texture.columnlump[col];
+        let ofs = texture.columnofs[col] as usize;
+
+        // Not ">= 0": a column from lump 0 is taken for a composite one,
+        // as in the original. Lump 0 is never a patch.
+        if lump > 0 {
+            return &wad.lump(lump as usize)[ofs..];
+        }
+
+        &self.composite(wad, tex)[ofs..]
+    }
+
+    /// The columns of a texture where patches overlap, built on first
+    /// use (`R_GenerateComposite`).
+    pub fn composite(&mut self, wad: &Wad, tex: i32) -> &[u8] {
+        let texture = &mut self.textures[tex as usize];
+        if texture.composite.is_none() {
+            texture.composite = Some(generate_composite(texture, wad));
+        }
+        texture.composite.as_deref().unwrap()
+    }
+}
+
+/// The loaded render data together with the WAD it came from, which
+/// is what looking a picture up by name takes.
+pub struct Pictures<'a> {
+    pub wad: &'a Wad,
+    pub data: &'a RenderData,
+}
+
+impl PictureLookup for Pictures<'_> {
+    fn flat_num_for_name(&self, name: &LumpName) -> Result<i32, WadError> {
+        // Any lump will do, flat or not, as in the original.
+        match self.wad.check_num_for_name(&lump_name_str(name)) {
+            Some(lump) => Ok(lump as i32 - self.data.firstflat),
+            None => Err(bad(format!(
+                "R_FlatNumForName: {} not found",
+                lump_name_str(name)
+            ))),
+        }
+    }
+
+    fn texture_num_for_name(&self, name: &LumpName) -> Result<i32, WadError> {
+        match self.data.check_texture_num_for_name(name) {
+            -1 => Err(bad(format!(
+                "R_TextureNumForName: {} not found",
+                lump_name_str(name)
+            ))),
+            i => Ok(i),
+        }
+    }
+}
+
+/// Compares two names as `strncasecmp(a, b, 8)` does.
+fn names_match(a: &LumpName, b: &LumpName) -> bool {
+    for i in 0..8 {
+        if !a[i].eq_ignore_ascii_case(&b[i]) {
+            return false;
+        }
+        if a[i] == 0 {
+            break;
+        }
+    }
+    true
+}
+
+/// `R_InitTextures`: reads the texture definitions from `TEXTURE1` and,
+/// if there is one, `TEXTURE2`, which name their patches through the
+/// list in `PNAMES`.
+fn init_textures(wad: &Wad) -> Result<Vec<Texture>, WadError> {
+    // Load the patch names from pnames.lmp.
+    let names = wad.lump_by_name("PNAMES")?;
+    if names.len() < 4 {
+        return Err(bad("PNAMES is cut short".to_string()));
+    }
+    let nummappatches = long(names, 0).max(0) as usize;
+    if names.len() < 4 + nummappatches * 8 {
+        return Err(bad("PNAMES is cut short".to_string()));
+    }
+    let patchlookup: Vec<Option<usize>> = (0..nummappatches)
+        .map(|i| {
+            let name = lump_name_from_bytes(&names[4 + i * 8..12 + i * 8]);
+            wad.check_num_for_name(&lump_name_str(&name))
+        })
+        .collect();
+
+    // Load the map texture definitions from textures.lmp.
+    // The data is contained in one or two lumps,
+    //  TEXTURE1 for shareware, plus TEXTURE2 for commercial.
+    let mut lumps = vec![wad.lump_by_name("TEXTURE1")?];
+    if wad.check_num_for_name("TEXTURE2").is_some() {
+        lumps.push(wad.lump_by_name("TEXTURE2")?);
+    }
+
+    let mut textures = Vec::new();
+    for maptex in lumps {
+        if maptex.len() < 4 {
+            return Err(bad("R_InitTextures: bad texture directory".to_string()));
+        }
+        let count = long(maptex, 0).max(0) as usize;
+        if maptex.len() < 4 + count * 4 {
+            return Err(bad("R_InitTextures: bad texture directory".to_string()));
+        }
+
+        for i in 0..count {
+            let offset = long(maptex, 4 + i * 4);
+            if offset < 0 || offset as usize + 22 > maptex.len() {
+                return Err(bad("R_InitTextures: bad texture directory".to_string()));
+            }
+            // name, masked, width, height, an unused pointer, patch count
+            let mtexture = &maptex[offset as usize..];
+            let name = lump_name_keep(&mtexture[0..8]);
+            let width = short(mtexture, 12);
+            let height = short(mtexture, 14);
+            let patchcount = short(mtexture, 20).max(0) as usize;
+            if mtexture.len() < 22 + patchcount * 10 {
+                return Err(bad("R_InitTextures: bad texture directory".to_string()));
+            }
+
+            // origin x, origin y, patch, and two unused numbers
+            let mut patches = Vec::with_capacity(patchcount);
+            for mpatch in mtexture[22..22 + patchcount * 10].chunks_exact(10) {
+                let number = short(mpatch, 4);
+                let patch = patchlookup
+                    .get(number as usize)
+                    .copied()
+                    .flatten()
+                    .ok_or_else(|| {
+                        bad(format!(
+                            "R_InitTextures: Missing patch in texture {}",
+                            lump_name_str(&name)
+                        ))
+                    })?;
+                patches.push(TexPatch {
+                    originx: short(mpatch, 0) as i32,
+                    originy: short(mpatch, 2) as i32,
+                    patch,
+                });
+            }
+
+            let mut j = 1;
+            while j * 2 <= width as i32 {
+                j <<= 1;
+            }
+
+            let columns = width.max(0) as usize;
+            textures.push(Texture {
+                name,
+                width,
+                height,
+                patches,
+                columnlump: vec![0; columns],
+                columnofs: vec![0; columns],
+                composite: None,
+                compositesize: 0,
+                widthmask: j - 1,
+                heightfixed: Fixed::from_int(height as i32),
+            });
+        }
+    }
+
+    // Precalculate whatever possible.
+    for (i, texture) in textures.iter_mut().enumerate() {
+        generate_lookup(texture, i, wad)?;
+    }
+
+    Ok(textures)
+}
+
+/// A texture name as `memcpy` leaves it: all eight bytes, whatever
+/// follows a zero.
+fn lump_name_keep(bytes: &[u8]) -> LumpName {
+    let mut out = [0u8; 8];
+    out.copy_from_slice(&bytes[..8]);
+    out
+}
+
+/// `R_GenerateLookup`: works out, for each column of a texture, whether
+/// it can be read straight from a patch or has to be composited.
+fn generate_lookup(texture: &mut Texture, texnum: usize, wad: &Wad) -> Result<(), WadError> {
+    let width = texture.width as i32;
+
+    // Now count the number of columns
+    //  that are covered by more than one patch.
+    // Fill in the lump / offset, so columns
+    //  with only a single patch are all done.
+    let mut patchcount = vec![0u8; width.max(0) as usize];
+
+    for patch in &texture.patches {
+        let realpatch = wad.lump(patch.patch);
+        let x1 = patch.originx;
+        let x2 = (x1 + patch_width(realpatch)).min(width);
+        for x in x1.max(0)..x2 {
+            let xi = x as usize;
+            patchcount[xi] = patchcount[xi].wrapping_add(1);
+            texture.columnlump[xi] = patch.patch as i16;
+            texture.columnofs[xi] = (patch_columnofs(realpatch, x - x1) + 3) as u16;
+        }
+    }
+
+    for x in 0..width.max(0) as usize {
+        if patchcount[x] == 0 {
+            // The original prints this and leaves the rest of the
+            // texture as it is.
+            eprintln!(
+                "R_GenerateLookup: column without a patch ({})",
+                lump_name_str(&lump_name_from_bytes(&texture.name))
+            );
+            return Ok(());
+        }
+
+        if patchcount[x] > 1 {
+            // Use the cached block.
+            texture.columnlump[x] = -1;
+            texture.columnofs[x] = texture.compositesize as u16;
+
+            if texture.compositesize > 0x10000 - texture.height as i32 {
+                return Err(bad(format!("R_GenerateLookup: texture {texnum} is >64k")));
+            }
+            texture.compositesize += texture.height as i32;
+        }
+    }
+
+    Ok(())
+}
+
+/// `R_GenerateComposite`: using the texture definition, the composite
+/// texture is created from the patches, and each column is cached.
+fn generate_composite(texture: &Texture, wad: &Wad) -> Vec<u8> {
+    // The original does not clear the block, so pixels that no patch
+    // covers hold whatever was in memory. Here they are zero.
+    let mut block = vec![0u8; texture.compositesize.max(0) as usize];
+    let width = texture.width as i32;
+
+    // Composite the columns together.
+    for patch in &texture.patches {
+        let realpatch = wad.lump(patch.patch);
+        let x1 = patch.originx;
+        let x2 = (x1 + patch_width(realpatch)).min(width);
+
+        for x in x1.max(0)..x2 {
+            let xi = x as usize;
+            // Column does not have multiple patches?
+            if texture.columnlump[xi] >= 0 {
+                continue;
+            }
+
+            let patchcol = &realpatch[patch_columnofs(realpatch, x - x1) as usize..];
+            draw_column_in_cache(
+                patchcol,
+                &mut block[texture.columnofs[xi] as usize..],
+                patch.originy,
+                texture.height as i32,
+            );
+        }
+    }
+
+    block
+}
+
+/// `R_DrawColumnInCache`: clips and draws a column from a patch into a
+/// column of a composite.
+///
+/// A patch column is a list of posts, runs of pixels: the row the run
+/// starts at, its length, a spare byte, the pixels, and another spare
+/// byte. A starting row of 255 ends the list.
+fn draw_column_in_cache(mut patch: &[u8], cache: &mut [u8], originy: i32, cacheheight: i32) {
+    while patch[0] != 0xff {
+        let length = patch[1] as usize;
+        let source = &patch[3..];
+        let mut count = length as i32;
+        let mut position = originy + patch[0] as i32;
+
+        if position < 0 {
+            count += position;
+            position = 0;
+        }
+
+        if position + count > cacheheight {
+            count = cacheheight - position;
+        }
+
+        if count > 0 {
+            let (position, count) = (position as usize, count as usize);
+            cache[position..position + count].copy_from_slice(&source[..count]);
+        }
+
+        patch = &patch[length + 4..];
+    }
+}

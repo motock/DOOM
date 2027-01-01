@@ -16,6 +16,7 @@
 //! - [`random`]: the random number table (`m_random.c`)
 //! - [`bbox`]: bounding boxes (`m_bbox.c`)
 //! - [`wad`]: reading WAD files (`w_wad.c`)
+//! - [`rdata`]: wall textures, flats and light tables (`r_data.c`)
 //! - [`level`]: loading a map (`p_setup.c`)
 
 pub mod angle;
@@ -23,6 +24,7 @@ pub mod bbox;
 pub mod fixed;
 pub mod level;
 pub mod random;
+pub mod rdata;
 pub mod tables;
 pub mod wad;
 
