@@ -644,12 +644,18 @@ impl World {
         if self.thinkers.mobj(actor).target.is_none() {
             return;
         }
-        self.mobj_sound(actor, sound);
+        // The pistol sounds after taking aim, the shotgun before.
+        if sound != SFX_PISTOL {
+            self.mobj_sound(actor, sound);
+        }
 
         self.a_face_target(actor);
         let bangle = self.thinkers.mobj(actor).angle;
         let slope = self.aim_line_attack(actor, bangle, MISSILERANGE);
 
+        if sound == SFX_PISTOL {
+            self.mobj_sound(actor, sound);
+        }
         for _ in 0..shots {
             self.soldier_shot(actor, bangle, slope);
         }

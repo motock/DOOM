@@ -514,11 +514,12 @@ impl World {
 
     /// `A_FireCGun`
     fn a_fire_cgun(&mut self, player: usize, position: usize) {
-        let body = self.body(player);
-        self.mobj_sound(body, SFX_PISTOL);
-
         let ammo = WEAPONINFO[self.players[player].readyweapon].ammo;
         if self.players[player].ammo[ammo] == 0 {
+            // The sound comes all the same; that of a shot is started
+            // by a_fire_bullets.
+            let body = self.body(player);
+            self.mobj_sound(body, SFX_PISTOL);
             return;
         }
 
