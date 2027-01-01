@@ -8,6 +8,7 @@ use super::floor::{FloorKind, StairKind};
 use super::lights::{FASTDARK, SLOWDARK};
 use super::plats::PlatKind;
 use super::player::{CF_GODMODE, PW_IRONFEET};
+use super::sound::Origin;
 use super::switch::{ButtonWhere, MAXBUTTONS};
 use super::thinker::ThinkerId;
 use super::World;
@@ -468,6 +469,8 @@ impl World {
                     ButtonWhere::Middle => side.midtexture = button.btexture,
                     ButtonWhere::Bottom => side.bottomtexture = button.btexture,
                 }
+                self.start_sound(Origin::Button(i), SFX_SWTCHN);
+                let button = &mut self.buttonlist[i];
                 *button = Default::default();
             }
         }

@@ -19,6 +19,7 @@ use crate::rdata::{Pictures, RenderData};
 use crate::render::{Renderer, SCREENHEIGHT, SCREENWIDTH};
 use crate::video::{draw_patch, Patch, GAMMATABLE};
 use crate::wad::{Wad, WadError};
+use crate::wipe::Melt;
 
 const SBARHEIGHT: usize = 32;
 
@@ -66,10 +67,12 @@ pub struct Doom<'a> {
     /// the next frame.
     setsizeneeded: bool,
     /// The state of the game in the last frame drawn
-    /// (`wipegamestate`). When it differs from the state now, the
-    /// original melts one screen into the other; that is not written
-    /// yet, but the status bar is drawn afresh as it would be.
+    /// (`wipegamestate`). When it differs from the state now, one
+    /// screen melts into the other. `None` forces that with the next
+    /// frame.
     pub wipegamestate: Option<GameState>,
+    /// A melt under way: see [`Doom::wipe`].
+    melt: Option<Melt>,
 }
 
 impl<'a> Doom<'a> {
@@ -102,6 +105,7 @@ impl<'a> Doom<'a> {
             // R_Init sets the size of the view
             setsizeneeded: true,
             wipegamestate: Some(GameState::DemoScreen),
+            melt: None,
         };
         doom.set_palette(0)?;
         doom.start_title();
@@ -384,6 +388,7 @@ impl<'a> Doom<'a> {
 
         // save the current screen if about to wipe
         let wipe = Some(state) != self.wipegamestate;
+        let wipe_scr_start = wipe.then(|| self.screen.clone());
 
         if level {
             let view = View::new(
@@ -499,7 +504,35 @@ impl<'a> Doom<'a> {
         // menus go directly to the screen
         self.menu.drawer(wad, &mut self.screen)?; // menu is drawn even on top of everything
 
-        // (The melting of one screen into the next comes here.)
+        // normal update, or wipe update
+        if let Some(start) = wipe_scr_start {
+            let end = self.screen.clone();
+            let game = &mut self.game;
+            self.melt = Some(Melt::new(&start, &end, &mut self.screen, || {
+                game.m_random()
+            }));
+        }
         Ok(())
+    }
+
+    /// True while one screen melts into the next. The frame that
+    /// [`Doom::display`] has left is then the old one, and not to be
+    /// shown: in place of tics and frames, [`Doom::wipe`] is to be
+    /// called with the tics gone by, each time at least one has, and
+    /// its frames shown, until this is false again.
+    pub fn wiping(&self) -> bool {
+        self.melt.is_some()
+    }
+
+    /// One turn of the loop at the end of `D_Display`: moves the melt
+    /// on by some tics and draws the menu over it.
+    pub fn wipe(&mut self, tics: i32) -> Result<(), WadError> {
+        if let Some(melt) = self.melt.as_mut() {
+            if melt.step(&mut self.screen, tics) {
+                self.melt = None;
+            }
+        }
+        // menu is drawn even on top of wipes
+        self.menu.drawer(self.wad, &mut self.screen)
     }
 }

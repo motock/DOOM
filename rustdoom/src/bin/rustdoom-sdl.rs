@@ -546,7 +546,29 @@ fn run() -> Result<(), String> {
 
         // Update display, next frame, with current state.
         doom.display().map_err(|err| err.to_string())?;
-        video.finish_update(&doom)?;
+        if doom.wiping() {
+            // wipe update
+            let mut wipestart = get_time() - 1;
+            while doom.wiping() {
+                let mut nowtime;
+                loop {
+                    nowtime = get_time();
+                    if nowtime - wipestart > 0 {
+                        break;
+                    }
+                    // SAFETY: SDL is started.
+                    unsafe { SDL_Delay(1) };
+                }
+                doom.wipe(nowtime - wipestart)
+                    .map_err(|err| err.to_string())?;
+                wipestart = nowtime;
+                video.finish_update(&doom)?; // page flip or blit buffer
+            }
+            // The game stood still for the melt.
+            oldentertics = get_time();
+        } else {
+            video.finish_update(&doom)?;
+        }
 
         frames += 1;
         if options.frames.is_some_and(|count| frames >= count) {

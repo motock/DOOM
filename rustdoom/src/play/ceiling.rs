@@ -4,6 +4,7 @@ use super::spec::MoveResult;
 use super::thinker::{Think, ThinkerId};
 use super::World;
 use crate::fixed::{Fixed, FRACUNIT};
+use crate::info::{SFX_PSTOP, SFX_STNMOV};
 
 const CEILSPEED: Fixed = FRACUNIT;
 pub const MAXCEILINGS: usize = 30;
@@ -48,12 +49,20 @@ impl World {
                     ceiling.direction,
                 );
 
+                if self.leveltime & 7 == 0 && ceiling.kind != CeilingKind::SilentCrushAndRaise {
+                    self.sector_sound(ceiling.sector, SFX_STNMOV);
+                }
+
                 if res == MoveResult::PastDest {
                     match ceiling.kind {
                         CeilingKind::RaiseToHighest => self.remove_active_ceiling(id),
-                        CeilingKind::SilentCrushAndRaise
-                        | CeilingKind::FastCrushAndRaise
-                        | CeilingKind::CrushAndRaise => ceiling.direction = -1,
+                        CeilingKind::SilentCrushAndRaise => {
+                            self.sector_sound(ceiling.sector, SFX_PSTOP);
+                            ceiling.direction = -1;
+                        }
+                        CeilingKind::FastCrushAndRaise | CeilingKind::CrushAndRaise => {
+                            ceiling.direction = -1
+                        }
                         _ => {}
                     }
                 }
@@ -69,7 +78,14 @@ impl World {
                     ceiling.direction,
                 );
 
+                if self.leveltime & 7 == 0 && ceiling.kind != CeilingKind::SilentCrushAndRaise {
+                    self.sector_sound(ceiling.sector, SFX_STNMOV);
+                }
+
                 if res == MoveResult::PastDest {
+                    if ceiling.kind == CeilingKind::SilentCrushAndRaise {
+                        self.sector_sound(ceiling.sector, SFX_PSTOP);
+                    }
                     match ceiling.kind {
                         CeilingKind::SilentCrushAndRaise | CeilingKind::CrushAndRaise => {
                             ceiling.speed = CEILSPEED;

@@ -6,7 +6,7 @@ use super::player::MAXPLAYERS;
 use super::World;
 use crate::angle::{ANG45, ANGLETOFINESHIFT};
 use crate::fixed::Fixed;
-use crate::info::MT_TFOG;
+use crate::info::{MT_TFOG, SFX_TELEPT};
 use crate::level::MapThing;
 use crate::render::point_in_subsector;
 use crate::tables::{fine_cosine, fine_sine};
@@ -55,14 +55,17 @@ impl World {
             (ANG45.0.wrapping_mul((mthing.angle as i32 / 45) as u32) >> ANGLETOFINESHIFT) as usize;
         let floor = self.level.sectors[self.level.subsectors[ss].sector].floorheight;
 
-        self.spawn_mobj(
+        let mo = self.spawn_mobj(
             x + Fixed(fine_cosine(an).0.wrapping_mul(20)),
             y + Fixed(fine_sine(an).0.wrapping_mul(20)),
             floor,
             MT_TFOG,
         );
 
-        // (The sound of it starts here, except in the first frame.)
+        if self.players[self.settings.consoleplayer].viewz != Fixed(1) {
+            // don't start sound on first frame
+            self.mobj_sound(mo, SFX_TELEPT);
+        }
         true
     }
 

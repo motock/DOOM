@@ -43,7 +43,9 @@ pub mod render;
 pub mod status_bar;
 pub mod tables;
 pub mod wad;
+pub mod wipe;
 
 mod random_data;
+pub mod sounds;
 mod tables_data;
 pub mod video;

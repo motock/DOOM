@@ -100,6 +100,8 @@ pub struct Finale {
     pub sounds: Vec<usize>,
     /// Music that was started.
     pub music: Option<&'static str>,
+    /// The same, for whoever plays it to take away.
+    pub music_change: Option<&'static str>,
 }
 
 impl Default for Finale {
@@ -129,6 +131,7 @@ impl Finale {
             laststage: 0,
             sounds: Vec::new(),
             music: None,
+            music_change: None,
         }
     }
 
@@ -156,6 +159,7 @@ impl Finale {
             // DOOM 1 - E1, E3 or E4, but each nine missions
             GameMode::Shareware | GameMode::Registered | GameMode::Retail => {
                 self.music = Some("victor");
+                self.music_change = self.music;
 
                 match episode {
                     1 => {
@@ -183,6 +187,7 @@ impl Finale {
             // DOOM II and missions packs with E1, M34
             GameMode::Commercial => {
                 self.music = Some("read_m");
+                self.music_change = self.music;
 
                 match map {
                     6 => {
@@ -263,6 +268,7 @@ impl Finale {
             // (The screen is wiped here.)
             if self.episode == 3 {
                 self.music = Some("bunny");
+                self.music_change = self.music;
             }
         }
 
@@ -323,6 +329,7 @@ impl Finale {
         self.castonmelee = 0;
         self.castattacking = false;
         self.music = Some("evil");
+        self.music_change = self.music;
     }
 
     /// `F_CastTicker`

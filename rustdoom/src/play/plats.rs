@@ -4,6 +4,7 @@ use super::spec::MoveResult;
 use super::thinker::{Think, ThinkerId};
 use super::World;
 use crate::fixed::{Fixed, FRACUNIT};
+use crate::info::{SFX_PSTART, SFX_PSTOP, SFX_STNMOV};
 
 const PLATWAIT: i32 = 3;
 const PLATSPEED: Fixed = FRACUNIT;
@@ -48,12 +49,22 @@ impl World {
             PlatStatus::Up => {
                 let res = self.move_plane(plat.sector, plat.speed, plat.high, plat.crush, 0, 1);
 
+                if matches!(
+                    plat.kind,
+                    PlatKind::RaiseAndChange | PlatKind::RaiseToNearestAndChange
+                ) && self.leveltime & 7 == 0
+                {
+                    self.sector_sound(plat.sector, SFX_STNMOV);
+                }
+
                 if res == MoveResult::Crushed && !plat.crush {
                     plat.count = plat.wait;
                     plat.status = PlatStatus::Down;
+                    self.sector_sound(plat.sector, SFX_PSTART);
                 } else if res == MoveResult::PastDest {
                     plat.count = plat.wait;
                     plat.status = PlatStatus::Waiting;
+                    self.sector_sound(plat.sector, SFX_PSTOP);
 
                     match plat.kind {
                         PlatKind::BlazeDWUS
@@ -70,6 +81,7 @@ impl World {
                 if res == MoveResult::PastDest {
                     plat.count = plat.wait;
                     plat.status = PlatStatus::Waiting;
+                    self.sector_sound(plat.sector, SFX_PSTOP);
                 }
             }
             PlatStatus::Waiting => {
@@ -80,6 +92,7 @@ impl World {
                     } else {
                         plat.status = PlatStatus::Down;
                     }
+                    self.sector_sound(plat.sector, SFX_PSTART);
                 }
             }
             PlatStatus::InStasis => {}
@@ -137,6 +150,7 @@ impl World {
                     plat.status = PlatStatus::Up;
                     // NO MORE DAMAGE, IF APPLICABLE
                     self.level.sectors[sec].special = 0;
+                    self.sector_sound(sec, SFX_STNMOV);
                 }
                 PlatKind::RaiseAndChange => {
                     plat.speed = Fixed(PLATSPEED.0 / 2);
@@ -144,6 +158,7 @@ impl World {
                     plat.high = floorheight + Fixed(amount.wrapping_mul(FRACUNIT.0));
                     plat.wait = 0;
                     plat.status = PlatStatus::Up;
+                    self.sector_sound(sec, SFX_STNMOV);
                 }
                 PlatKind::DownWaitUpStay | PlatKind::BlazeDWUS => {
                     plat.speed =
@@ -157,6 +172,7 @@ impl World {
                     plat.high = floorheight;
                     plat.wait = 35 * PLATWAIT;
                     plat.status = PlatStatus::Down;
+                    self.sector_sound(sec, SFX_PSTART);
                 }
                 PlatKind::PerpetualRaise => {
                     plat.speed = PLATSPEED;
@@ -178,6 +194,7 @@ impl World {
                     } else {
                         PlatStatus::Down
                     };
+                    self.sector_sound(sec, SFX_PSTART);
                 }
             }
 

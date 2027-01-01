@@ -5,6 +5,7 @@ use super::spec::MoveResult;
 use super::thinker::{Think, ThinkerId};
 use super::World;
 use crate::fixed::{Fixed, FRACUNIT};
+use crate::info::{SFX_PSTOP, SFX_STNMOV};
 use crate::level::ML_TWOSIDED;
 
 pub const FLOORSPEED: Fixed = FRACUNIT;
@@ -159,6 +160,10 @@ impl World {
             floor.direction,
         );
 
+        if self.leveltime & 7 == 0 {
+            self.sector_sound(floor.sector, SFX_STNMOV);
+        }
+
         if res == MoveResult::PastDest {
             let sector = &mut self.level.sectors[floor.sector];
             sector.specialdata = None;
@@ -173,6 +178,7 @@ impl World {
                 sector.floorpic = floor.texture;
             }
             self.thinkers.remove(id);
+            self.sector_sound(floor.sector, SFX_PSTOP);
         }
     }
 

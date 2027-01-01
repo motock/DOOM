@@ -20,8 +20,8 @@
 //! from the same random numbers that pick the status bar's face, and
 //! sound is not written here yet.
 //!
-//! The melting of one screen into the next is not written yet, so the
-//! C game was kept from doing it.
+//! The melting of one screen into the next was kept from happening,
+//! here and in the C game; `tests/wipe.rs` is about that.
 //!
 //! Needs the shareware `doom1.wad`; see `tests/shareware.rs`.
 
@@ -103,6 +103,8 @@ fn fnv(bytes: impl Iterator<Item = u8>) -> u32 {
 fn frames_are_drawn_as_in_the_c_game() {
     let Some(wad) = shareware_wad() else { return };
     let mut doom = Doom::new(&wad, GameMode::Shareware).unwrap();
+    // The C game's sounds were cut out when it was recorded.
+    doom.game.set_sound_starts(false);
     doom.play_demo("DEMO1").unwrap();
 
     let theirs: Vec<&str> = include_str!("demos/display1.txt").lines().collect();

@@ -10,6 +10,7 @@ use super::floor::FloorKind;
 use super::map::{aprox_distance, MELEERANGE, MISSILERANGE};
 use super::mobj::FLOATSPEED;
 use super::player::MAXPLAYERS;
+use super::sound::Origin;
 use super::spec::Exit;
 use super::thinker::ThinkerId;
 use super::{GameMode, Skill, World};
@@ -486,11 +487,22 @@ impl World {
 
         // go into chase state
         let info = self.thinkers.mobj(actor).info();
-        match info.seesound {
-            // One of a few sounds, picked at random.
-            SFX_POSIT1 | SFX_POSIT2 | SFX_POSIT3 => _ = self.rng.p_random() % 3,
-            SFX_BGSIT1 | SFX_BGSIT2 => _ = self.rng.p_random() % 2,
-            _ => {}
+        if info.seesound != 0 {
+            let sound = match info.seesound {
+                SFX_POSIT1 | SFX_POSIT2 | SFX_POSIT3 => {
+                    SFX_POSIT1 + (self.rng.p_random() % 3) as usize
+                }
+                SFX_BGSIT1 | SFX_BGSIT2 => SFX_BGSIT1 + (self.rng.p_random() % 2) as usize,
+                other => other,
+            };
+
+            let kind = self.thinkers.mobj(actor).kind;
+            if kind == MT_SPIDER || kind == MT_CYBORG {
+                // full volume
+                self.start_sound(Origin::None, sound);
+            } else {
+                self.mobj_sound(actor, sound);
+            }
         }
 
         self.set_mobj_state(actor, info.seestate);
@@ -560,6 +572,9 @@ impl World {
 
         // check for melee attack
         if info.meleestate != S_NULL && self.check_melee_range(actor) {
+            if info.attacksound != 0 {
+                self.mobj_sound(actor, info.attacksound);
+            }
             self.set_mobj_state(actor, info.meleestate);
             return;
         }
@@ -592,8 +607,8 @@ impl World {
         }
 
         // make active sound
-        if info.activesound != 0 {
-            self.rng.p_random();
+        if info.activesound != 0 && self.rng.p_random() < 3 {
+            self.mobj_sound(actor, info.activesound);
         }
     }
 
@@ -625,10 +640,11 @@ impl World {
 
     /// `A_PosAttack`, `A_SPosAttack` and `A_CPosAttack`: the soldiers
     /// fire a number of shots.
-    fn a_pos_attack(&mut self, actor: ThinkerId, shots: i32) {
+    fn a_pos_attack(&mut self, actor: ThinkerId, shots: i32, sound: usize) {
         if self.thinkers.mobj(actor).target.is_none() {
             return;
         }
+        self.mobj_sound(actor, sound);
 
         self.a_face_target(actor);
         let bangle = self.thinkers.mobj(actor).angle;
@@ -664,6 +680,7 @@ impl World {
         &mut self,
         actor: ThinkerId,
         face: bool,
+        claw: bool,
         sides: i32,
         scale: i32,
         missile: usize,
@@ -676,6 +693,9 @@ impl World {
             self.a_face_target(actor);
         }
         if self.check_melee_range(actor) {
+            if claw {
+                self.mobj_sound(actor, SFX_CLAW);
+            }
             let damage = (self.rng.p_random() % sides + 1) * scale;
             self.damage_mobj(target, Some(actor), Some(actor), damage);
             return;
@@ -687,7 +707,7 @@ impl World {
 
     /// A monster that only bites or punches: `A_SargAttack`,
     /// `A_SkelFist`.
-    fn a_melee(&mut self, actor: ThinkerId, scale: i32) {
+    fn a_melee(&mut self, actor: ThinkerId, scale: i32, sound: Option<usize>) {
         let Some(target) = self.thinkers.mobj(actor).target else {
             return;
         };
@@ -695,6 +715,9 @@ impl World {
         self.a_face_target(actor);
         if self.check_melee_range(actor) {
             let damage = ((self.rng.p_random() % 10) + 1) * scale;
+            if let Some(sound) = sound {
+                self.mobj_sound(actor, sound);
+            }
             self.damage_mobj(target, Some(actor), Some(actor), damage);
         }
     }
@@ -717,6 +740,9 @@ impl World {
         };
 
         self.thinkers.mobj_mut(actor).flags |= MF_SKULLFLY;
+
+        let attacksound = self.thinkers.mobj(actor).info().attacksound;
+        self.mobj_sound(actor, attacksound);
 
         self.a_face_target(actor);
         let (dx, dy, dz, dheight) = {
@@ -778,10 +804,20 @@ impl World {
     /// `A_Scream`: the sound of dying, which is one of a few for some
     /// monsters.
     fn a_scream(&mut self, actor: ThinkerId) {
-        match self.thinkers.mobj(actor).info().deathsound {
-            SFX_PODTH1 | SFX_PODTH2 | SFX_PODTH3 => _ = self.rng.p_random() % 3,
-            SFX_BGDTH1 | SFX_BGDTH2 => _ = self.rng.p_random() % 2,
-            _ => {}
+        let sound = match self.thinkers.mobj(actor).info().deathsound {
+            0 => return,
+            SFX_PODTH1 | SFX_PODTH2 | SFX_PODTH3 => SFX_PODTH1 + (self.rng.p_random() % 3) as usize,
+            SFX_BGDTH1 | SFX_BGDTH2 => SFX_BGDTH1 + (self.rng.p_random() % 2) as usize,
+            other => other,
+        };
+
+        // Check for bosses.
+        let kind = self.thinkers.mobj(actor).kind;
+        if kind == MT_SPIDER || kind == MT_CYBORG {
+            // full volume
+            self.start_sound(Origin::None, sound);
+        } else {
+            self.mobj_sound(actor, sound);
         }
     }
 
@@ -853,22 +889,35 @@ impl World {
     pub(super) fn mobj_action(&mut self, action: Action, mobj: ThinkerId) {
         match action {
             Action::Look => self.a_look(mobj),
-            // `A_Hoof`, `A_Metal` and `A_BabyMetal` add a sound.
-            Action::Chase | Action::Hoof | Action::Metal | Action::BabyMetal => self.a_chase(mobj),
+            Action::Chase => self.a_chase(mobj),
+            Action::Hoof | Action::Metal | Action::BabyMetal => {
+                let sound = match action {
+                    Action::Hoof => SFX_HOOF,
+                    Action::Metal => SFX_METAL,
+                    _ => SFX_BSPWLK,
+                };
+                self.mobj_sound(mobj, sound);
+                self.a_chase(mobj)
+            }
             Action::FaceTarget => self.a_face_target(mobj),
-            Action::PosAttack => self.a_pos_attack(mobj, 1),
-            Action::SPosAttack => self.a_pos_attack(mobj, 3),
-            Action::CPosAttack => self.a_pos_attack(mobj, 1),
+            Action::PosAttack => self.a_pos_attack(mobj, 1, SFX_PISTOL),
+            Action::SPosAttack => self.a_pos_attack(mobj, 3, SFX_SHOTGN),
+            Action::CPosAttack => self.a_pos_attack(mobj, 1, SFX_SHOTGN),
             Action::CPosRefire => self.a_refire(mobj, 40),
             Action::SpidRefire => self.a_refire(mobj, 10),
             Action::BspiAttack => self.a_missile(mobj, MT_ARACHPLAZ),
-            Action::TroopAttack => self.a_claw_or_missile(mobj, true, 8, 3, MT_TROOPSHOT),
-            Action::SargAttack => self.a_melee(mobj, 4),
-            Action::HeadAttack => self.a_claw_or_missile(mobj, true, 6, 10, MT_HEADSHOT),
+            Action::TroopAttack => self.a_claw_or_missile(mobj, true, true, 8, 3, MT_TROOPSHOT),
+            Action::SargAttack => self.a_melee(mobj, 4, None),
+            Action::HeadAttack => self.a_claw_or_missile(mobj, true, false, 6, 10, MT_HEADSHOT),
             Action::CyberAttack => self.a_missile(mobj, MT_ROCKET),
-            Action::BruisAttack => self.a_claw_or_missile(mobj, false, 8, 10, MT_BRUISERSHOT),
-            Action::SkelWhoosh => self.a_face_target(mobj),
-            Action::SkelFist => self.a_melee(mobj, 6),
+            Action::BruisAttack => self.a_claw_or_missile(mobj, false, true, 8, 10, MT_BRUISERSHOT),
+            Action::SkelWhoosh => {
+                if self.thinkers.mobj(mobj).target.is_some() {
+                    self.a_face_target(mobj);
+                    self.mobj_sound(mobj, SFX_SKESWG);
+                }
+            }
+            Action::SkelFist => self.a_melee(mobj, 6, Some(SFX_SKEPCH)),
             Action::SkullAttack => self.a_skull_attack(mobj),
             Action::PainAttack => {
                 if self.thinkers.mobj(mobj).target.is_some() {
@@ -886,7 +935,28 @@ impl World {
             }
             Action::Scream => self.a_scream(mobj),
             // These only make a sound.
-            Action::Pain | Action::XScream | Action::PlayerScream | Action::BrainPain => {}
+            Action::Pain => {
+                let painsound = self.thinkers.mobj(mobj).info().painsound;
+                if painsound != 0 {
+                    self.mobj_sound(mobj, painsound);
+                }
+            }
+            Action::XScream => self.mobj_sound(mobj, SFX_SLOP),
+            Action::PlayerScream => {
+                // Default death sound.
+                let mut sound = SFX_PLDETH;
+
+                if self.settings.mode == GameMode::Commercial
+                    && self.thinkers.mobj(mobj).health < -50
+                {
+                    // IF THE PLAYER DIES
+                    // LESS THAN -50% WITHOUT GIBBING
+                    sound = SFX_PDIEHI;
+                }
+
+                self.mobj_sound(mobj, sound);
+            }
+            Action::BrainPain => self.start_sound(Origin::None, SFX_BOSPN),
             // `A_Fall`: actor is on ground, it can be walked over
             Action::Fall => self.thinkers.mobj_mut(mobj).flags &= !MF_SOLID,
             Action::Explode => {

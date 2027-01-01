@@ -10,6 +10,7 @@ pub(super) use text::*;
 
 use super::mobj::ONFLOORZ;
 use super::player::*;
+use super::sound::Origin;
 use super::thinker::ThinkerId;
 use super::{Skill, World};
 use crate::angle::ANG180;
@@ -130,6 +131,9 @@ impl World {
             self.give_ammo(player, ammo, loads);
             self.players[player].pendingweapon = weapon;
 
+            if player == self.settings.consoleplayer {
+                self.start_sound(Origin::None, SFX_WPNUP);
+            }
             return false;
         }
 
@@ -267,6 +271,8 @@ impl World {
         let dropped = sflags & MF_DROPPED != 0;
         let netgame = self.settings.netgame;
 
+        let mut sound = SFX_ITEMUP;
+
         // Identify by sprite.
         match sprite {
             // armor
@@ -308,6 +314,7 @@ impl World {
                 self.players[player].message = Some(GOTARMBONUS);
             }
             SPR_SOUL => {
+                sound = SFX_GETPOW;
                 let p = &mut self.players[player];
                 p.health += 100;
                 if p.health > 200 {
@@ -318,6 +325,7 @@ impl World {
                 self.players[player].message = Some(GOTSUPER);
             }
             SPR_MEGA => {
+                sound = SFX_GETPOW;
                 if self.settings.mode != super::GameMode::Commercial {
                     return;
                 }
@@ -373,12 +381,14 @@ impl World {
 
             // power ups
             SPR_PINV => {
+                sound = SFX_GETPOW;
                 if !self.give_power(player, PW_INVULNERABILITY) {
                     return;
                 }
                 self.players[player].message = Some(GOTINVUL);
             }
             SPR_PSTR => {
+                sound = SFX_GETPOW;
                 if !self.give_power(player, PW_STRENGTH) {
                     return;
                 }
@@ -389,24 +399,28 @@ impl World {
                 self.players[player].message = Some(GOTBERSERK);
             }
             SPR_PINS => {
+                sound = SFX_GETPOW;
                 if !self.give_power(player, PW_INVISIBILITY) {
                     return;
                 }
                 self.players[player].message = Some(GOTINVIS);
             }
             SPR_SUIT => {
+                sound = SFX_GETPOW;
                 if !self.give_power(player, PW_IRONFEET) {
                     return;
                 }
                 self.players[player].message = Some(GOTSUIT);
             }
             SPR_PMAP => {
+                sound = SFX_GETPOW;
                 if !self.give_power(player, PW_ALLMAP) {
                     return;
                 }
                 self.players[player].message = Some(GOTMAP);
             }
             SPR_PVIS => {
+                sound = SFX_GETPOW;
                 if !self.give_power(player, PW_INFRARED) {
                     return;
                 }
@@ -478,42 +492,49 @@ impl World {
 
             // weapons
             SPR_BFUG => {
+                sound = SFX_WPNUP;
                 if !self.give_weapon(player, WP_BFG, false) {
                     return;
                 }
                 self.players[player].message = Some(GOTBFG9000);
             }
             SPR_MGUN => {
+                sound = SFX_WPNUP;
                 if !self.give_weapon(player, WP_CHAINGUN, dropped) {
                     return;
                 }
                 self.players[player].message = Some(GOTCHAINGUN);
             }
             SPR_CSAW => {
+                sound = SFX_WPNUP;
                 if !self.give_weapon(player, WP_CHAINSAW, false) {
                     return;
                 }
                 self.players[player].message = Some(GOTCHAINSAW);
             }
             SPR_LAUN => {
+                sound = SFX_WPNUP;
                 if !self.give_weapon(player, WP_MISSILE, false) {
                     return;
                 }
                 self.players[player].message = Some(GOTLAUNCHER);
             }
             SPR_PLAS => {
+                sound = SFX_WPNUP;
                 if !self.give_weapon(player, WP_PLASMA, false) {
                     return;
                 }
                 self.players[player].message = Some(GOTPLASMA);
             }
             SPR_SHOT => {
+                sound = SFX_WPNUP;
                 if !self.give_weapon(player, WP_SHOTGUN, dropped) {
                     return;
                 }
                 self.players[player].message = Some(GOTSHOTGUN);
             }
             SPR_SGN2 => {
+                sound = SFX_WPNUP;
                 if !self.give_weapon(player, WP_SUPERSHOTGUN, dropped) {
                     return;
                 }
@@ -528,6 +549,9 @@ impl World {
         }
         self.remove_mobj(special);
         self.players[player].bonuscount += BONUSADD;
+        if player == self.settings.consoleplayer {
+            self.start_sound(Origin::None, sound);
+        }
     }
 
     /// `P_KillMobj`
