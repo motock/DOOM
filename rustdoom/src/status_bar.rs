@@ -639,8 +639,8 @@ impl StatusBar {
         }
 
         if self.priority < 8 {
-            // The attacker may have gone since: then there is nobody
-            // to look at.
+            // An attacker that was removed since is still looked at
+            // where it last was.
             let attacker = plyr
                 .attacker
                 .filter(|&attacker| Some(attacker) != plyr.mo)
