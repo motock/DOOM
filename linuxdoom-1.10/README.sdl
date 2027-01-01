@@ -115,6 +115,9 @@ What changed in the game code
     them run together and overflow the buffer they are drawn from.
   - Demos recorded with version 1.9, the ones in the released data
     files, are accepted.
+  - Low detail works, in the menu and as "detaillevel 1" in the
+    settings. It was switched off in the menu, and stopped the game
+    when the settings asked for it.
   - The game sleeps while it waits for the next tic instead of
     spinning.
 
