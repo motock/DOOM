@@ -52,6 +52,9 @@ struct Slot {
 pub struct Thinkers {
     slots: Vec<Slot>,
     free: Vec<ThinkerId>,
+    /// Things taken out of the list that something may still refer to.
+    /// They can be read, and their slots are not given away.
+    retired: Vec<ThinkerId>,
 }
 
 const CAP: ThinkerId = 0;
@@ -73,6 +76,7 @@ impl Thinkers {
                 think: None,
             }],
             free: Vec::new(),
+            retired: Vec::new(),
         }
     }
 
@@ -138,19 +142,66 @@ impl Thinkers {
     /// `P_RunThinkers` does when it comes to one. Returns the thinker
     /// that followed it.
     pub fn unlink(&mut self, id: ThinkerId) -> Option<ThinkerId> {
+        let next = self.take_out(id);
+        self.slots[id].think = None;
+        self.free.push(id);
+        next
+    }
+
+    /// As `unlink`, but for a thing that others may still refer to, as
+    /// a monster does to its dead target. The original frees its
+    /// memory, and goes on reading there what the thing last was. Here
+    /// it stays in its slot until `release_retired` finds that nothing
+    /// refers to it.
+    pub fn retire(&mut self, id: ThinkerId) -> Option<ThinkerId> {
+        let next = self.take_out(id);
+        self.retired.push(id);
+        next
+    }
+
+    fn take_out(&mut self, id: ThinkerId) -> Option<ThinkerId> {
         let (prev, next) = (self.slots[id].prev, self.slots[id].next);
         self.slots[next].prev = prev;
         self.slots[prev].next = next;
-        self.slots[id].think = None;
-        self.free.push(id);
         (next != CAP).then_some(next)
+    }
+
+    /// Frees the slots of the retired things that neither `roots` nor
+    /// any other thing still refers to.
+    pub fn release_retired(&mut self, roots: impl Iterator<Item = ThinkerId>) {
+        if self.retired.is_empty() {
+            return;
+        }
+
+        let mut referred = vec![false; self.slots.len()];
+        let mut mark = |id: Option<ThinkerId>| {
+            // A reference kept from the level before may be past the end.
+            if let Some(mark) = id.and_then(|id| referred.get_mut(id)) {
+                *mark = true;
+            }
+        };
+        roots.for_each(|id| mark(Some(id)));
+        for slot in &self.slots {
+            if let Some(Think::Mobj(mobj)) = &slot.think {
+                mark(mobj.target);
+                mark(mobj.tracer);
+            }
+        }
+
+        let (kept, released): (Vec<_>, Vec<_>) = self.retired.iter().partition(|&&id| referred[id]);
+        self.retired = kept;
+        for id in released {
+            self.slots[id].think = None;
+            self.free.push(id);
+        }
     }
 
     pub fn get(&self, id: ThinkerId) -> Option<&Think> {
         self.slots.get(id)?.think.as_ref()
     }
 
-    /// A thing, if that is what the thinker is and it is still there.
+    /// A thing, if that is what the thinker is. One that was removed
+    /// can be read for as long as something refers to it.
     pub fn get_mobj(&self, id: ThinkerId) -> Option<&Mobj> {
         match self.get(id) {
             Some(Think::Mobj(mobj)) => Some(mobj),

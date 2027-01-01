@@ -12,7 +12,10 @@ impl World {
         while let Some(id) = current {
             if self.thinkers.is_removed(id) {
                 // time to remove it
-                current = self.thinkers.unlink(id);
+                current = match self.thinkers.get(id) {
+                    Some(Think::Mobj(_)) => self.thinkers.retire(id),
+                    _ => self.thinkers.unlink(id),
+                };
                 continue;
             }
 
@@ -34,9 +37,23 @@ impl World {
         }
     }
 
+    /// Frees the slots of removed things that nothing refers to any
+    /// more. Between two tics, every reference there is can be found.
+    fn release_removed_things(&mut self) {
+        let players = self.players.iter().flat_map(|p| [p.mo, p.attacker]);
+        let sectors = self.level.sectors.iter().map(|s| s.soundtarget);
+        let roots = players
+            .chain(sectors)
+            .chain(self.bodyque)
+            .chain([self.soundtarget]);
+        self.thinkers.release_retired(roots.flatten());
+    }
+
     /// `P_Ticker`: runs one tic of the level. The commands of the
     /// players are taken from `players[..].cmd`.
     pub fn ticker(&mut self) {
+        self.release_removed_things();
+
         for i in 0..MAXPLAYERS {
             if self.settings.playeringame[i] {
                 self.player_think(i);
