@@ -172,6 +172,12 @@ int		usejoystick;
 extern int	key_right;
 extern int	key_left;
 extern int	key_up;
+extern int	key_up2;
+extern int	key_down2;
+extern int	key_strafeleft2;
+extern int	key_straferight2;
+extern int	key_use2;
+extern int	mouse_move;
 extern int	key_down;
 
 extern int	key_strafeleft;
@@ -240,12 +246,19 @@ default_t	defaults[] =
 
     {"key_fire",&key_fire, KEY_RCTRL},
     {"key_use",&key_use, ' '},
+
+    {"key_up2",&key_up2, 'w'},
+    {"key_down2",&key_down2, 's'},
+    {"key_strafeleft2",&key_strafeleft2, 'a'},
+    {"key_straferight2",&key_straferight2, 'd'},
+    {"key_use2",&key_use2, 'e'},
     {"key_strafe",&key_strafe, KEY_RALT},
     {"key_speed",&key_speed, KEY_RSHIFT},
 
 #endif
 
     {"use_mouse",&usemouse, 1},
+    {"mouse_move",&mouse_move, 0},
     {"mouseb_fire",&mousebfire,0},
     {"mouseb_strafe",&mousebstrafe,1},
     {"mouseb_forward",&mousebforward,2},

@@ -1,0 +1,30 @@
+//! A Rust rewrite of DOOM, following the linuxdoom-1.10 source in
+//! `../linuxdoom-1.10`.
+//!
+//! The game is deterministic: its demos are recordings of the player's
+//! input only, and play back correctly only when every calculation
+//! comes out exactly as in the original. So the code here keeps the
+//! original's arithmetic, including 32-bit wraparound, and its tables
+//! and quirks, while replacing its global variables and pointers with
+//! owned data and indices.
+//!
+//! What is here so far:
+//!
+//! - [`fixed`]: 16.16 fixed-point numbers (`m_fixed.c`)
+//! - [`angle`] and [`tables`]: binary angles and the trigonometry
+//!   tables (`tables.c`)
+//! - [`random`]: the random number table (`m_random.c`)
+//! - [`bbox`]: bounding boxes (`m_bbox.c`)
+//! - [`wad`]: reading WAD files (`w_wad.c`)
+//! - [`level`]: loading a map (`p_setup.c`)
+
+pub mod angle;
+pub mod bbox;
+pub mod fixed;
+pub mod level;
+pub mod random;
+pub mod tables;
+pub mod wad;
+
+mod random_data;
+mod tables_data;

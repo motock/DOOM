@@ -19,6 +19,15 @@ DOOM_CFLAGS = -std=gnu99 -Wall -fwrapv -fsigned-char -fno-strict-aliasing \
 	-DNORMALUNIX $(shell $(SDL_CONFIG) --cflags)
 LIBS = $(shell $(SDL_CONFIG) --libs) -lm
 
+# Music needs SDL2_mixer. It is used when its header is installed next
+# to SDL2's; build with MUSIC=0 to leave it out, or MUSIC=1 to insist.
+MUSIC ?= $(shell test -f "`$(SDL_CONFIG) --prefix`/include/SDL2/SDL_mixer.h" \
+	&& echo 1 || echo 0)
+ifeq ($(MUSIC),1)
+DOOM_CFLAGS += -DHAVE_SDL_MIXER
+LIBS += -lSDL2_mixer
+endif
+
 # subdirectory for objects
 O=build
 
@@ -29,6 +38,7 @@ OBJS=				\
 		$(O)/dstrings.o		\
 		$(O)/i_system.o		\
 		$(O)/i_sound.o		\
+		$(O)/i_music.o		\
 		$(O)/i_video.o		\
 		$(O)/i_net.o			\
 		$(O)/tables.o			\

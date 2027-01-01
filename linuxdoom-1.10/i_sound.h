@@ -47,6 +47,9 @@ void I_SubmitSound(void);
 // ... shut down and relase at program termination.
 void I_ShutdownSound(void);
 
+// True once the audio device is open for music to play on.
+boolean I_MixerOpen(void);
+
 
 //
 //  SFX I/O

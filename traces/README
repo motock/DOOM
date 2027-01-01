@@ -1,0 +1,17 @@
+Reference traces
+
+One file per demo in the shareware DOOM v1.9 data file (doom1.wad,
+md5 f0cefca49926d00903cf57551d901abe), written by
+
+  build/doom -timedemo demo1 -trace demo1.txt
+
+and compressed with gzip. Each line is one tic; the columns are
+described in linuxdoom-1.10/README.sdl and at G_TraceTic in
+linuxdoom-1.10/g_game.c.
+
+A build or port that plays these demos correctly writes the same
+lines. gcc and clang builds of this source on 64-bit Linux agree.
+
+  doom1-demo1.txt.gz   5026 tics, E1M5
+  doom1-demo2.txt.gz   3836 tics, E1M3
+  doom1-demo3.txt.gz   2134 tics, E1M7

@@ -1743,7 +1743,8 @@ void M_Drawer (void)
     static short	y;
     short		i;
     short		max;
-    char		string[40];
+    // One line of a message. Longer lines are cut short.
+    char		string[80];
     int			start;
 
     inhelpscreens = false;
@@ -1759,15 +1760,17 @@ void M_Drawer (void)
 	    for (i = 0;i < strlen(messageString+start);i++)
 		if (*(messageString+start+i) == '\n')
 		{
-		    memset(string,0,40);
-		    strncpy(string,messageString+start,i);
+		    memset(string,0,sizeof(string));
+		    strncpy(string,messageString+start,
+			    i < sizeof(string)-1 ? i : sizeof(string)-1);
 		    start += i+1;
 		    break;
 		}
 				
 	    if (i == strlen(messageString+start))
 	    {
-		strcpy(string,messageString+start);
+		memset(string,0,sizeof(string));
+		strncpy(string,messageString+start,sizeof(string)-1);
 		start += i;
 	    }
 				

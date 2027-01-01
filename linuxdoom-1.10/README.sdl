@@ -10,16 +10,20 @@ on Linux.
 Building
 
 You need a C compiler, make, and SDL2 with its sdl2-config script.
+SDL2_mixer is optional and gives music.
 
   macOS:          xcode-select --install
-                  brew install sdl2
-  Debian/Ubuntu:  apt-get install build-essential libsdl2-dev
+                  brew install sdl2 sdl2_mixer
+  Debian/Ubuntu:  apt-get install build-essential libsdl2-dev \
+                      libsdl2-mixer-dev
 
 Then, in this directory:
 
   make
 
-The game is written to build/doom.
+The game is written to build/doom. Music is built in when SDL2_mixer
+is found; "make MUSIC=0" leaves it out. After installing SDL2_mixer,
+run "make clean" before building again.
 
 
 Running
@@ -44,18 +48,25 @@ directory.
 
 Controls
 
-  Arrow keys        move and turn
+  Up, Down, W, S    move forward and back
+  Left, Right       turn
+  A, D or , .       strafe left and right
   Ctrl              fire
-  Space             open doors, use switches
+  Space or E        open doors, use switches
   Shift             run
-  Alt (Option)      strafe
-  , and .           strafe left and right
+  Alt (Option)      strafe with the turn keys
   1 - 7             choose a weapon
   Tab               map
   Escape            menu
 
-The mouse turns and moves the player and is captured by the window.
-Switch to another application to release it.
+The mouse turns the player, the left button fires, and the window
+captures the pointer. Switch to another application to release it.
+
+In the original, moving the mouse forward and back also walked the
+player. That is off by default; set "mouse_move 1" in ~/.doomrc to
+have it back. The second key for each action is set there too, as
+key_up2, key_down2, key_strafeleft2, key_straferight2 and key_use2
+(a character code, or 0 for none).
 
 
 Command line options added by this port
@@ -63,10 +74,28 @@ Command line options added by this port
   -1 -2 -3 -4       window size, as a multiple of 320x240 (default -3)
   -fullscreen       use the whole screen
   -nomouse          leave the mouse alone
-  -nosound          no sound effects
+  -nosound          no sound effects and no music
+  -nomusic          no music
+  -trace <file>     write the game state of every tic to a file
 
 The window can also be resized freely. The picture keeps its 4:3
 shape.
+
+
+Checking another build or port against this one
+
+The game is deterministic: the same demo gives the same game, tic
+for tic. "-trace <file>" writes one line per tic with the position of
+the random number table, a hash over every map object, and each
+player's position, momentum, health, armor and counts. The exact
+columns are described at G_TraceTic in g_game.c.
+
+  build/doom -timedemo demo1 -trace demo1.txt
+
+plays the first demo in the WAD as fast as it can and exits. Two
+builds that behave the same write identical files, so a difference
+shows the first tic at which they part. The shareware WAD has
+demo1, demo2 and demo3.
 
 
 What changed in the game code
@@ -77,6 +106,12 @@ What changed in the game code
     structures are larger with 8-byte pointers.
   - Sound effects are mixed inside the game. The separate sound
     server in ../sndserv is not used.
+  - Music plays. Each song is converted from DOOM's MUS format to
+    MIDI and handed to SDL2_mixer (i_music.c).
+  - W, A, S, D and E work next to the original keys, and the mouse no
+    longer walks the player.
+  - Two missing commas in the list of quit messages made some of
+    them run together and overflow the buffer they are drawn from.
   - Demos recorded with version 1.9, the ones in the released data
     files, are accepted.
   - The game sleeps while it waits for the next tic instead of
@@ -85,7 +120,10 @@ What changed in the game code
 
 Known limits
 
-  - There is no music. The original Linux release had none either.
+  - Music uses the MIDI synthesizer SDL2_mixer finds. macOS has one
+    built in. On Linux SDL2_mixer needs a soundfont: install one
+    (for example the package timgm6mb-soundfont) and point the
+    SDL_SOUNDFONTS environment variable at the .sf2 file.
   - Savegames hold raw memory structures. They are not compatible
     with other DOOM ports or with a 32-bit build of this source.
   - Network play still uses the original UDP code. It compiles, but
