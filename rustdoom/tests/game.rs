@@ -92,7 +92,6 @@ fn a_demo_plays_through_level_changes_as_in_the_c_game() {
     }
 
     assert_eq!(game.action, GameAction::Nothing);
-    assert_eq!(game.unported, [] as [&str; 0]);
     assert_eq!(
         maps,
         [(0, 5), (397, 6), (1425, 6), (2332, 6), (4236, 6), (4897, 6)]
@@ -266,8 +265,6 @@ fn a_saved_game_loads_as_in_the_c_game() {
             ours.push(game.world.as_ref().unwrap().trace_line(gametic));
         }
     }
-
-    assert_eq!(game.unported, [] as [&str; 0]);
 
     if let Ok(path) = std::env::var("RUSTDOOM_TRACE_OUT") {
         std::fs::write(path, ours.join("\n") + "\n").unwrap();

@@ -2,6 +2,8 @@
 //!
 //! A screen is 320 by 200 bytes, each a colour of the palette.
 
+pub mod pcx;
+
 use crate::render::{SCREENHEIGHT, SCREENWIDTH};
 
 /// A picture as it lies in the WAD (`patch_t`): columns of posts, with

@@ -592,11 +592,11 @@ pub struct Game {
     savebuffer: Vec<u8>,
     /// A game that was saved, with its slot: the file to write.
     pub saved: Option<(i32, Vec<u8>)>,
+    /// A picture of the screen is wanted: whoever has the screen takes
+    /// it.
+    pub screenshot: bool,
 
     pub input: Input,
-
-    /// What was wanted that is not written yet.
-    pub unported: Vec<&'static str>,
 }
 
 impl Game {
@@ -660,15 +660,8 @@ impl Game {
             startmenu: false,
             savebuffer: Vec::new(),
             saved: None,
+            screenshot: false,
             input: Input::default(),
-            unported: Vec::new(),
-        }
-    }
-
-    /// Notes that something was wanted that is not written yet.
-    fn unported(&mut self, what: &'static str) {
-        if !self.unported.contains(&what) {
-            self.unported.push(what);
         }
     }
 
@@ -953,7 +946,11 @@ impl Game {
                 GameAction::Victory => self.start_finale(),
                 GameAction::WorldDone => self.do_world_done(wad, pictures)?,
                 GameAction::Screenshot => {
-                    self.unported("a screen shot");
+                    // M_ScreenShot
+                    self.screenshot = true;
+                    if let Some(world) = self.world.as_mut() {
+                        world.players[self.consoleplayer].message = Some("screen shot");
+                    }
                     self.action = GameAction::Nothing;
                 }
                 GameAction::Nothing => {}

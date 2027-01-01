@@ -103,8 +103,6 @@ fn the_status_bar_is_drawn_as_in_the_c_game() {
         }
     }
 
-    assert_eq!(game.unported, [] as [&str; 0]);
-
     let theirs: Vec<&str> = include_str!("demos/stbar1.txt").lines().collect();
     for (ours, theirs) in bars.iter().zip(&theirs) {
         assert_eq!(ours, theirs);
