@@ -4,6 +4,7 @@
 
 pub mod channels;
 pub mod mixer;
+pub mod player;
 
 use crate::info::SFX_PISTOL;
 
