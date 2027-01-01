@@ -31,6 +31,8 @@ mod todo;
 pub mod user;
 mod view;
 
+use std::collections::HashMap;
+
 use crate::angle::{Angle, ANG45};
 use crate::fixed::{Fixed, FRACUNIT};
 use crate::info::*;
@@ -773,8 +775,8 @@ impl World {
     }
 
     /// The hash the C game writes with `-trace`: every thing in
-    /// running order, folded into one number. Returns the number of
-    /// things and the hash.
+    /// running order and the heights of every sector, folded into one
+    /// number. Returns the number of things and the hash.
     pub fn trace_hash(&self) -> (usize, u32) {
         let mut hash: u32 = 2166136261;
         let mut count = 0;
@@ -783,6 +785,15 @@ impl World {
                 hash = (hash ^ byte as u32).wrapping_mul(16777619);
             }
         };
+
+        // The place of each thing in the running order, which is how a
+        // target is told.
+        let places: HashMap<ThinkerId, usize> = self
+            .thinkers
+            .mobjs()
+            .enumerate()
+            .map(|(place, (id, _))| (id, place))
+            .collect();
 
         for (_, mo) in self.thinkers.mobjs() {
             add(mo.kind as u32);
@@ -796,7 +807,15 @@ impl World {
             add(mo.health as u32);
             add(mo.state as u32);
             add(mo.tics as u32);
+            add(mo.flags as u32);
+            let target = mo.target.and_then(|id| places.get(&id));
+            add(target.map_or(-1, |&place| place as i32) as u32);
             count += 1;
+        }
+
+        for sector in &self.level.sectors {
+            add(sector.floorheight.0 as u32);
+            add(sector.ceilingheight.0 as u32);
         }
 
         (count, hash)

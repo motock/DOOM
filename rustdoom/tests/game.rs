@@ -30,7 +30,7 @@ use rustdoom::rdata::{Pictures, RenderData};
 /// The number of lines in the C game's trace, and FNV-1a of it as
 /// text.
 const LINES: usize = 4929;
-const HASH: u32 = 0xcafde7ed;
+const HASH: u32 = 0x7619df3a;
 
 #[test]
 fn a_demo_plays_through_level_changes_as_in_the_c_game() {
@@ -215,7 +215,7 @@ fn a_recorded_demo_plays_back_the_same() {
 #[test]
 fn a_saved_game_loads_as_in_the_c_game() {
     const LINES: usize = 2135;
-    const HASH: u32 = 0x52574753;
+    const HASH: u32 = 0x80853dfa;
 
     let wad = shareware_wad();
     let data = RenderData::new(&wad).unwrap();
