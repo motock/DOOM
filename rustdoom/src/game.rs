@@ -682,6 +682,14 @@ impl Game {
         }
     }
 
+    /// `M_Random`, from wherever the random numbers are just now.
+    pub fn m_random(&mut self) -> i32 {
+        match self.world.as_mut() {
+            Some(world) => world.rng.m_random(),
+            None => self.carry.rng.m_random(),
+        }
+    }
+
     /// Takes the players and the random numbers back out of the level
     /// that held them.
     fn reclaim(&mut self) {

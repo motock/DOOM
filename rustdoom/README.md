@@ -38,6 +38,7 @@ Done, each checked against the C code:
 | `hud` | `hu_stuff.c`, `hu_lib.c` | DEMO1 with its pickup messages, the map up and down, cheat codes and typed lines of chat: the state of the display before each of 5,007 tics and the 1,981 screens drawn and rubbed out are the C game's |
 | `video` | `v_video.c` (drawing a picture) | through the two above |
 | `doom` | `d_main.c` (events, a tic of everything, drawing a frame, the title sequence), `r_draw.c` (the border round a small view), `p_spec.c` (animated wall and floor pictures) | DEMO1 with 35 keys and a pause (the view made smaller and larger, the menu, the help screen, the map, the brightness, messages off and on, cheat codes): of the 3,606 whole frames compared, with their colours, all are the C game's but three, which differ in one or two pixels (see below) |
+| `wipe` | `f_wipe.c` (the melt) | three melts in DEMO1, one of them with the menu up: the 118 frames of the melts and the 1,097 frames of the game around them are the C game's |
 | `rustdoom-sdl` (a program) | `i_video.c`, the loop of `d_main.c` | by running it; it is not compared with the C game |
 | `render` | `r_main.c`, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_draw.c`, `r_sky.c` | 240 views of three maps are pixel for pixel what the C game draws |
 
@@ -99,7 +100,7 @@ takes as the 128th byte after it. Where that lies past the end of the
 picture, the C game draws whatever is behind it in memory, and this
 one draws colour 0.
 
-Still to come: the melting of one screen into the next, sound and
+Still to come: sound and
 music, the settings file, and screen shots. Low detail mode is also
 missing from the renderer, and the keys can not be changed yet.
 

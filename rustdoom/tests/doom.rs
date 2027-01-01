@@ -20,8 +20,8 @@
 //! from the same random numbers that pick the status bar's face, and
 //! sound is not written here yet.
 //!
-//! The melting of one screen into the next is not written yet, so the
-//! C game was kept from doing it.
+//! The melting of one screen into the next was kept from happening,
+//! here and in the C game; `tests/wipe.rs` is about that.
 //!
 //! Needs the shareware `doom1.wad`; see `tests/shareware.rs`.
 
