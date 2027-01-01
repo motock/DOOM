@@ -5,8 +5,8 @@
 #   traces/record.sh <directory> [<scenarios>]
 #
 # writes demo1.txt, demo2.txt, demo3.txt, flow.txt, save.txt,
-# cheats.txt and spawn.txt there, and for each demo and changed WAD in
-# <scenarios>/<name> a <name>.txt. See README.
+# cheats.txt, spawn.txt and mix*.txt there, and for each demo and changed
+# WAD in <scenarios>/<name> a <name>.txt. See README.
 set -eu
 
 [ $# -eq 1 ] || [ $# -eq 2 ] || { echo "usage: $0 <directory> [<scenarios>]" >&2; exit 2; }
@@ -19,29 +19,54 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 cp "$here"/../linuxdoom-1.10/*.[ch] "$here"/../linuxdoom-1.10/Makefile \
-	"$here"/../linuxdoom-1.10/doom1.wad "$here"/script.c "$work"
+	"$here"/../linuxdoom-1.10/doom1.wad "$here"/script.c \
+	"$here"/sound.c "$work"
 cd "$work"
 sdl=$(sdl2-config --cflags)
 cc -O2 -std=gnu99 -fwrapv -fsigned-char -fno-strict-aliasing -DNORMALUNIX \
 	$sdl -c script.c -o script.o
-make MUSIC=0 CFLAGS="-O2 -DG_Ticker=T_Ticker" build/d_main.o >/dev/null
+make MUSIC=0 CFLAGS="-O2 -DG_Ticker=T_Ticker -DS_UpdateSounds=T_UpdateSounds" \
+	build/d_main.o >/dev/null
+# sound.c holds both of these.
+cc -O2 -std=gnu99 -fwrapv -fsigned-char -fno-strict-aliasing -DNORMALUNIX \
+	$sdl -c sound.c -o build/s_sound.o
+: >none.c
+cc -c none.c -o build/i_sound.o
 make MUSIC=0 LIBS="script.o $(sdl2-config --libs) -lm" >/dev/null 2>&1
 
-# run <name> <demo> <options>: the game leaves through I_Error, with
-# status 255, at the end of a timed demo.
+# play <file> <options>: plays a demo that makes the game write <file>.
+# The game leaves through I_Error, with status 255, at the end of a
+# timed demo.
+play()
+{
+	file=$1
+	shift
+	status=0
+	HOME="$work" DOOMWADDIR="$wads" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+		build/doom -noblit "$@" >"$work/log" 2>&1 || status=$?
+	if [ $status -ne 255 ] || [ ! -s "$file" ]; then
+		cat "$work/log" >&2
+		echo "$file: the game left with status $status" >&2
+		exit 1
+	fi
+}
+
+# run <name> <demo> <options>: writes the trace of a demo.
 run()
 {
 	name=$1 demo=$2
 	shift 2
-	status=0
-	HOME="$work" DOOMWADDIR="$wads" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-		build/doom -nosound -nodraw -noblit -timedemo "$demo" \
-		-trace "$out/$name.txt" "$@" >"$work/log" 2>&1 || status=$?
-	if [ $status -ne 255 ] || [ ! -s "$out/$name.txt" ]; then
-		cat "$work/log" >&2
-		echo "$name: the game left with status $status" >&2
-		exit 1
-	fi
+	play "$out/$name.txt" -nosound -nodraw -timedemo "$demo" \
+		-trace "$out/$name.txt" "$@"
+}
+
+# mix <name> <demo> <options>: writes the sound channels of a demo.
+mix()
+{
+	name=$1 demo=$2
+	shift 2
+	play "$out/$name.txt" -nodraw -timedemo "$demo" \
+		-mix "$out/$name.txt" "$@"
 }
 
 wads=$work
@@ -52,6 +77,12 @@ run flow demo1 -script flow
 run save demo3 -script save
 run cheats demo1 -script cheats
 run spawn demo1 -script spawn
+mix mix1 demo1
+mix mix2 demo2
+mix mix3 demo3
+# More channels than i_sound.c has, all as loud as can be.
+printf 'snd_channels 16\nsfx_volume 15\n' >loud.cfg
+mix mixloud demo1 -config loud.cfg -script volume
 
 if [ -n "$scenarios" ]; then
 	for wads in "$scenarios"/*; do

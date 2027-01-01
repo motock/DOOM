@@ -41,11 +41,19 @@ and writes these traces there. It needs what building the game needs.
   spawn.txt
       one line for each of the five maps of rustdoom/tests/spawn.rs,
       just set up
+  mix1.txt, mix2.txt, mix3.txt
+      the sound effects of the three demos: the channels of s_sound.c
+      and i_sound.c after each tic, and a hash of the samples.
+      rustdoom/tests/demos has the first 200 lines
+  mixloud.txt
+      the same for demo1 with 16 channels, at full volume, and the
+      volume changed on the way
 
-What is done to the game in the last four is in script.c, which is not
-part of the game. Besides these lines the tests hold the FNV-1a hash of
-each whole file. All of them come from this script and never from the
-Rust game: where the two differ, the C game is right.
+What is done to the game in flow.txt and those after it is in script.c,
+and the sounds are written by sound.c. Neither is part of the game.
+Besides these lines the tests hold the FNV-1a hash of each whole file.
+All of them come from this script and never from the Rust game: where
+the two differ, the C game is right.
 
 
 Scenarios

@@ -6,6 +6,7 @@
 //   -script flow    leave the level at tic 300, kill the player at 1200
 //   -script save    save and load the game at tic 1000
 //   -script cheats  type cheat codes
+//   -script volume  set the volume of the sounds lower, to none, and back
 //   -script spawn   write a trace line for five maps as they are set up
 
 #include <string.h>
@@ -18,6 +19,7 @@
 #include "i_system.h"
 #include "m_argv.h"
 #include "p_local.h"
+#include "s_sound.h"
 #include "st_stuff.h"
 
 void G_DoSaveGame (void);
@@ -58,6 +60,16 @@ static void Cheats (void)
     }
 }
 
+static void Volume (void)
+{
+    if (gametic == 500)
+	S_SetSfxVolume (4);
+    if (gametic == 900)
+	S_SetSfxVolume (0);
+    if (gametic == 1300)
+	S_SetSfxVolume (15);
+}
+
 static void Spawn (void)
 {
     static const int	maps[5][2] = {{2,5}, {2,3}, {2,7}, {4,8}, {0,1}};
@@ -80,6 +92,8 @@ void T_Ticker (void)
 	Flow ();
     else if (!strcmp (script, "cheats"))
 	Cheats ();
+    else if (!strcmp (script, "volume"))
+	Volume ();
     else if (!strcmp (script, "spawn"))
 	Spawn ();
     else if (!strcmp (script, "save") && gametic == 1000)
