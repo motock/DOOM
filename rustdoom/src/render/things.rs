@@ -570,6 +570,20 @@ impl Renderer {
         }
     }
 
+    /// The lump of a sprite's frame seen from the front, counted from
+    /// the first sprite, and whether it is flipped: what the finale
+    /// draws its cast with.
+    pub fn sprite_lump(&self, sprite: usize, frame: i32) -> Option<(i32, bool)> {
+        let frame = self
+            .sprites
+            .get(sprite)?
+            .get((frame & FF_FRAMEMASK) as usize)?;
+        if frame.lump[0] < 0 {
+            return None;
+        }
+        Some((frame.lump[0], frame.flip[0]))
+    }
+
     /// `R_DrawSprite`
     fn draw_sprite(&mut self, cx: &mut Cx, spr: &VisSprite) {
         let columns = spr.x1.max(0) as usize..=(spr.x2.max(-1) as usize).min(SCREENWIDTH - 1);

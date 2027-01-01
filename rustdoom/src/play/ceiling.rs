@@ -183,7 +183,7 @@ impl World {
 
     /// `P_AddActiveCeiling`: add an active ceiling. When the list is
     /// full it is not added, and no error is raised.
-    fn add_active_ceiling(&mut self, c: ThinkerId) {
+    pub(super) fn add_active_ceiling(&mut self, c: ThinkerId) {
         if let Some(slot) = self.activeceilings.iter_mut().find(|slot| slot.is_none()) {
             *slot = Some(c);
         }

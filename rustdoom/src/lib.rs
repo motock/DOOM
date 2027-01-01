@@ -26,9 +26,11 @@
 
 pub mod angle;
 pub mod bbox;
+pub mod finale;
 pub mod fixed;
 pub mod game;
 pub mod info;
+pub mod intermission;
 pub mod level;
 pub mod play;
 pub mod random;
@@ -39,3 +41,4 @@ pub mod wad;
 
 mod random_data;
 mod tables_data;
+pub mod video;

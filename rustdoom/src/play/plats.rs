@@ -220,7 +220,7 @@ impl World {
     }
 
     /// `P_AddActivePlat`
-    fn add_active_plat(&mut self, plat: ThinkerId) {
+    pub(super) fn add_active_plat(&mut self, plat: ThinkerId) {
         match self.activeplats.iter_mut().find(|slot| slot.is_none()) {
             Some(slot) => *slot = Some(plat),
             None => panic!("P_AddActivePlat: no more plats!"),

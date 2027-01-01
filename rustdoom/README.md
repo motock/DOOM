@@ -28,7 +28,11 @@ Done, each checked against the C code:
 | `play` (specials and pickups) | `p_spec.c`, `p_lights.c`, `p_doors.c`, `p_plats.c`, `p_floor.c`, `p_ceilng.c`, `p_switch.c`, `p_telept.c`, `p_inter.c` | the demo traces (see the last row) |
 | `play` (monsters and weapons) | `p_enemy.c`, `p_sight.c`, `p_pspr.c`, shooting in `p_map.c`, missiles in `p_mobj.c` | the three shareware demos play to the end exactly as in the C game: all 10,996 tics match its traces in random index, every thing, and the player |
 | `render::things` | `r_things.c`, the shadow and recolored columns of `r_draw.c` | 381 pictures of three maps with all their things and the weapon are the same, pixel for pixel, as the C game draws, among them views lit by a gun flash, through the light goggles, while invulnerable and while invisible |
-| `game` | `g_game.c` less saved games | DEMO1 played through a forced level change and five deaths writes the same trace as the C game at every tic: players carry over, maps restart, random numbers run on; a game recorded from keys plays back the same |
+| `game` | `g_game.c` | DEMO1 played through a forced level change and five deaths writes the same trace as the C game at every tic: players carry over, maps restart, random numbers run on; a game recorded from keys plays back the same |
+| `play::saveg` | `p_saveg.c` | DEMO3 with the game saved and loaded at tic 1000 writes the same trace as the C game doing the same; the C game loads the file written here, and this loads the C game's, to the same trace |
+| `intermission` | `wi_stuff.c` | every screen of two intermissions (97 hurried along by a demo's keys, 613 left to count up) is what the C game draws, and the game goes on at the same tic |
+| `finale` | `f_finale.c` | 306 screens of the end of the first episode are what the C game draws; the cast of DOOM II steps through its states as in the C game, but was not drawn, for want of its pictures |
+| `video` | `v_video.c` (drawing a picture) | through the two above |
 | `render` | `r_main.c`, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_draw.c`, `r_sky.c` | 240 views of three maps are pixel for pixel what the C game draws |
 
 The renderer draws walls, floors, ceilings, the sky, see-through
@@ -50,10 +54,20 @@ keys, mouse and joystick into the commands of a tic. It waits at the
 intermission and the finale until told they are over, as those
 screens are not written yet.
 
-Still to come, in order: saved games (`p_saveg.c`), the intermission
-and finale, menus, status bar, the map, sound and the SDL2 layer. Low
-detail mode and the animated wall and floor pictures are also missing
-from the renderer.
+Saved games have the layout of the C game in this repository built
+for a 64-bit machine, so the two can load each other's files. They are
+not the files of the DOS game, whose pointers are four bytes.
+
+The words of the finale are not kept here a second time: the build
+reads them from `../linuxdoom-1.10/d_englsh.h`. Sounds and music of
+the intermission and finale are only noted down for later. As in the
+C game of this repository, the little animations on the maps between
+levels are stepped but never drawn, because of a slip in the original
+(`if (commercial)`).
+
+Still to come, in order: menus, status bar, the map, sound and the
+SDL2 layer. Low detail mode and the animated wall and floor pictures
+are also missing from the renderer.
 
 ## Building and testing
 
