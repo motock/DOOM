@@ -48,7 +48,9 @@ rcsid[] = "$Id: m_bbox.c,v 1.1 1997/02/03 22:45:10 b1 Exp $";
 
 
 
-int	mb_used = 6;
+// Megabytes of zone memory. The 32-bit original used 6;
+//  pointers are twice the size now, so the structures grew.
+int	mb_used = 32;
 
 
 void
@@ -134,6 +136,16 @@ void I_WaitVBL(int count)
     usleep (count * (1000000/70) );                                
 #endif
 #endif
+}
+
+//
+// I_Sleep
+// Gives the processor away for a few milliseconds,
+//  for loops that only wait for the next tic.
+//
+void I_Sleep(int milliseconds)
+{
+    usleep (milliseconds * 1000);
 }
 
 void I_BeginRead(void)

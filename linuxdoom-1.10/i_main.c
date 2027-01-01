@@ -26,6 +26,8 @@ rcsid[] = "$Id: i_main.c,v 1.4 1997/02/03 22:45:10 b1 Exp $";
 
 
 
+#include <SDL.h>
+
 #include "doomdef.h"
 
 #include "m_argv.h"

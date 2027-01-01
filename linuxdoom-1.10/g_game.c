@@ -71,7 +71,9 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "g_game.h"
 
 
-#define SAVEGAMESIZE	0x2c000
+// Thinkers are saved as raw structures, which hold pointers
+//  and so are larger on 64-bit machines than the original 0x2c000 allowed for.
+#define SAVEGAMESIZE	0x100000
 #define SAVESTRINGSIZE	24
 
 
@@ -1213,7 +1215,7 @@ void G_DoLoadGame (void)
     // skip the description field 
     memset (vcheck,0,sizeof(vcheck)); 
     sprintf (vcheck,"version %i",VERSION); 
-    if (strcmp (save_p, vcheck)) 
+    if (strcmp ((char *)save_p, vcheck)) 
 	return;				// bad version 
     save_p += VERSIONSIZE; 
 			 
@@ -1281,7 +1283,12 @@ void G_DoSaveGame (void)
 	sprintf (name,SAVEGAMENAME"%d.dsg",savegameslot); 
     description = savedescription; 
 	 
-    save_p = savebuffer = screens[1]+0x4000; 
+    // The original borrowed the unused end of the screen buffers,
+    //  which is too small for 64-bit structures.
+    savebuffer = malloc (SAVEGAMESIZE + 0x10000);
+    if (!savebuffer)
+	I_Error ("G_DoSaveGame: out of memory");
+    save_p = savebuffer; 
 	 
     memcpy (save_p, description, SAVESTRINGSIZE); 
     save_p += SAVESTRINGSIZE; 
@@ -1310,6 +1317,8 @@ void G_DoSaveGame (void)
     if (length > SAVEGAMESIZE) 
 	I_Error ("Savegame buffer overrun"); 
     M_WriteFile (name, savebuffer, length); 
+    free (savebuffer);
+    savebuffer = NULL;
     gameaction = ga_nothing; 
     savedescription[0] = 0;		 
 	 
@@ -1586,7 +1595,10 @@ void G_DoPlayDemo (void)
 	 
     gameaction = ga_nothing; 
     demobuffer = demo_p = W_CacheLumpName (defdemoname, PU_STATIC); 
-    if ( *demo_p++ != VERSION)
+    // Version 1.9 demos, the ones in the released WADs, use the same
+    //  demo format and game logic as this 1.10 source.
+    i = *demo_p++;
+    if ( i != VERSION && i != 109)
     {
       fprintf( stderr, "Demo is from a different game version!\n");
       gameaction = ga_nothing;

@@ -38,22 +38,31 @@ typedef unsigned char byte;
 
 
 // Predefined with some OS.
-#ifdef LINUX
-#include <values.h>
-#else
+// <values.h> is not portable, so these are always defined here.
+#include <limits.h>
+#include <stdint.h>
+
+#undef MAXCHAR
+#undef MAXSHORT
+#undef MAXINT
+#undef MAXLONG
+#undef MINCHAR
+#undef MINSHORT
+#undef MININT
+#undef MINLONG
+
 #define MAXCHAR		((char)0x7f)
 #define MAXSHORT	((short)0x7fff)
 
 // Max pos 32-bit int.
-#define MAXINT		((int)0x7fffffff)	
-#define MAXLONG		((long)0x7fffffff)
+#define MAXINT		INT_MAX
+#define MAXLONG		LONG_MAX
 #define MINCHAR		((char)0x80)
 #define MINSHORT	((short)0x8000)
 
 // Max negative 32-bit integer.
-#define MININT		((int)0x80000000)	
-#define MINLONG		((long)0x80000000)
-#endif
+#define MININT		INT_MIN
+#define MINLONG		LONG_MIN
 
 
 
