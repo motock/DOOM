@@ -225,7 +225,10 @@ mod tests {
     #[test]
     fn the_player_and_the_imp() {
         let player = &MOBJINFO[MT_PLAYER];
-        assert_eq!((player.doomednum, player.spawnhealth, player.painchance), (-1, 100, 255));
+        assert_eq!(
+            (player.doomednum, player.spawnhealth, player.painchance),
+            (-1, 100, 255)
+        );
         assert_eq!((player.radius, player.height), (16 << 16, 56 << 16));
         assert_eq!(
             player.flags,
@@ -233,7 +236,10 @@ mod tests {
         );
 
         let imp = &MOBJINFO[MT_TROOP];
-        assert_eq!((imp.doomednum, imp.spawnhealth, imp.seestate), (3001, 60, S_TROO_RUN1));
+        assert_eq!(
+            (imp.doomednum, imp.spawnhealth, imp.seestate),
+            (3001, 60, S_TROO_RUN1)
+        );
         assert_eq!(STATES[S_TROO_ATK3].action, Action::TroopAttack);
     }
 
