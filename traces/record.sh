@@ -5,8 +5,8 @@
 #   traces/record.sh <directory> [<scenarios>]
 #
 # writes demo1.txt, demo2.txt, demo3.txt, flow.txt, save.txt,
-# cheats.txt, spawn.txt and mix*.txt there, and for each demo and changed
-# WAD in <scenarios>/<name> a <name>.txt. See README.
+# cheats.txt, spawn.txt, mix*.txt and music.txt there, and for each demo
+# and changed WAD in <scenarios>/<name> a <name>.txt. See README.
 set -eu
 
 [ $# -eq 1 ] || [ $# -eq 2 ] || { echo "usage: $0 <directory> [<scenarios>]" >&2; exit 2; }
@@ -26,7 +26,7 @@ sdl=$(sdl2-config --cflags)
 cc -O2 -std=gnu99 -fwrapv -fsigned-char -fno-strict-aliasing -DNORMALUNIX \
 	$sdl -c script.c -o script.o
 make MUSIC=0 CFLAGS="-O2 -DG_Ticker=T_Ticker -DS_UpdateSounds=T_UpdateSounds" \
-	build/d_main.o >/dev/null
+	build/d_main.o build/d_net.o >/dev/null
 # sound.c holds both of these.
 cc -O2 -std=gnu99 -fwrapv -fsigned-char -fno-strict-aliasing -DNORMALUNIX \
 	$sdl -c sound.c -o build/s_sound.o
@@ -83,6 +83,7 @@ mix mix3 demo3
 # More channels than i_sound.c has, all as loud as can be.
 printf 'snd_channels 16\nsfx_volume 15\n' >loud.cfg
 mix mixloud demo1 -config loud.cfg -script volume
+play "$out/music.txt" -script music -music "$out/music.txt"
 
 if [ -n "$scenarios" ]; then
 	for wads in "$scenarios"/*; do

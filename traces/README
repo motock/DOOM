@@ -48,12 +48,26 @@ and writes these traces there. It needs what building the game needs.
   mixloud.txt
       the same for demo1 with 16 channels, at full volume, and the
       volume changed on the way
+  music.txt
+      the title, the menu and a game worked with keys: what s_sound.c
+      asks of i_music.c, with the tic. The same as
+      rustdoom/tests/demos/music.txt
 
 What is done to the game in flow.txt and those after it is in script.c,
 and the sounds are written by sound.c. Neither is part of the game.
 Besides these lines the tests hold the FNV-1a hash of each whole file.
 All of them come from this script and never from the Rust game: where
 the two differ, the C game is right.
+
+
+Music files
+
+  traces/midi.sh > rustdoom/tests/demos/midi.txt
+
+compiles the converter from MUS to MIDI that is in
+linuxdoom-1.10/i_music.c by itself, and writes the length and the
+FNV-1a hash of what it makes of each song of the WAD. It needs neither
+SDL2 nor SDL2_mixer.
 
 
 Scenarios
