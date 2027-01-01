@@ -4,7 +4,7 @@
 //! for in each tic. Played back, the game comes out the same every
 //! time, which is what the tests of the simulation stand on.
 
-use super::player::{TicCmd, MAXPLAYERS};
+use super::player::{TicCmd, AM_CELL, AM_CLIP, AM_MISL, AM_SHELL, MAXPLAYERS, NUMWEAPONS};
 use super::{GameMode, GameSettings, Skill, World};
 
 /// Ends the commands of a demo.
@@ -92,7 +92,8 @@ impl World {
     }
 
     /// The line the C game writes with `-trace` after a tic: the
-    /// counters, a hash of every thing, and the state of each player.
+    /// counters, a hash of every thing and sector, and the state of
+    /// each player.
     pub fn trace_line(&self, gametic: i32) -> String {
         use std::fmt::Write;
 
@@ -108,9 +109,12 @@ impl World {
             }
             let p = &self.players[i];
             let mo = self.thinkers.mobj(p.mo.expect("a player has a body"));
+            let owned = (0..NUMWEAPONS)
+                .filter(|&weapon| p.weaponowned[weapon])
+                .fold(0, |bits, weapon| bits | 1 << weapon);
             write!(
                 line,
-                " {} {} {} {} {} {} {} {} {} {} {} {}",
+                " {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {owned}",
                 mo.x.0,
                 mo.y.0,
                 mo.z.0,
@@ -122,7 +126,12 @@ impl World {
                 p.armorpoints,
                 p.killcount,
                 p.itemcount,
-                p.secretcount
+                p.secretcount,
+                p.readyweapon,
+                p.ammo[AM_CLIP],
+                p.ammo[AM_SHELL],
+                p.ammo[AM_CELL],
+                p.ammo[AM_MISL],
             )
             .expect("writing to a string");
         }

@@ -49,9 +49,9 @@ const CHEATS: [(i32, &str); 14] = [
 /// The number of lines in the C game's trace, FNV-1a of it as text,
 /// and its last line.
 const LINES: usize = 5026;
-const HASH: u32 = 0xf267a3e4;
+const HASH: u32 = 0xd30d92cc;
 const LAST: &str =
-    "5025 129 8 215 a249ef30 -18779146 -31604829 0 536870912 14778 21055 0 100 0 0 0 0";
+    "5025 129 8 215 9b875f53 -18779146 -31604829 0 536870912 14778 21055 0 100 0 0 0 0 1 46 4 0 0 3";
 
 #[test]
 fn the_status_bar_is_drawn_as_in_the_c_game() {

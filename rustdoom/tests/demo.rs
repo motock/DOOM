@@ -3,8 +3,10 @@
 //!
 //! The C game, linuxdoom-1.10, wrote a line for each tic with `-trace`:
 //! the tic, the level time, the random index, the number of things, a
-//! hash of every thing, and the player's position, angle, momentum,
-//! health, armor and counts. The whole traces are in `../traces`,
+//! hash of every thing and of the heights of the sectors, and the
+//! player's position, angle, momentum, health, armor, counts, weapon in
+//! hand, ammunition and weapons owned. The hash takes in the flags and
+//! target of each thing. The whole traces are in `../traces`,
 //! compressed; here are their first 200 lines (`tests/demos`), to show
 //! where a difference begins, and a hash of each whole trace.
 //!
@@ -36,25 +38,27 @@ const EXPECTED: [Expected; 3] = [
         start: include_str!("demos/demo1.txt"),
         map: 5,
         tics: 5026,
-        hash: 0xb911b90f,
-        last: "5025 5026 181 198 57c5478d 87385351 84364146 5767168 2514731840 0 0 0 0 36 61 7 1",
+        hash: 0x41afe724,
+        last:
+            "5025 5026 181 198 cdb6c845 87385351 84364146 5767168 2514731840 0 0 0 0 36 61 7 1 1 103 0 0 0 23",
     },
     Expected {
         lump: "DEMO2",
         start: include_str!("demos/demo2.txt"),
         map: 3,
         tics: 3836,
-        hash: 0xf3ae662a,
-        last: "3835 3836 75 280 380c660d -9362093 -84944896 3145728 2688383391 0 0 0 0 0 41 14 0",
+        hash: 0x9236b2c5,
+        last:
+            "3835 3836 75 280 409c5d5c -9362093 -84944896 3145728 2688383391 0 0 0 0 0 41 14 0 2 140 34 0 0 7",
     },
     Expected {
         lump: "DEMO3",
         start: include_str!("demos/demo3.txt"),
         map: 7,
         tics: 2134,
-        hash: 0xabbf80da,
+        hash: 0x4230c2fa,
         last:
-            "2133 2134 207 254 6bf11002 -91417116 -164628508 7340032 2593932736 0 0 0 0 68 20 9 0",
+            "2133 2134 207 254 da41f2ec -91417116 -164628508 7340032 2593932736 0 0 0 0 68 20 9 0 2 70 14 0 0 7",
     },
 ];
 
@@ -97,7 +101,7 @@ fn demos_play_as_in_the_c_game() {
 
         // The start, line by line, so that a failure says where.
         let theirs: Vec<&str> = expected.start.lines().collect();
-        let same = agree(&ours, &theirs, 0..17);
+        let same = agree(&ours, &theirs, 0..23);
         assert_eq!(
             same,
             theirs.len(),
