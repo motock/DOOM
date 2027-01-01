@@ -527,6 +527,12 @@ impl World {
             // P_DropWeapon
             let downstate = WEAPONINFO[self.players[tp].readyweapon].downstate;
             self.set_psprite(tp, PS_WEAPON, downstate);
+
+            if tp == self.settings.consoleplayer {
+                // don't die in auto map,
+                // switch view prior to dying
+                self.am_stop = true;
+            }
         }
 
         let t = self.thinkers.mobj(target);

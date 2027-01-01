@@ -126,13 +126,13 @@ const fn scramble(a: u8) -> u8 {
 
 /// A cheat code being typed (`cheatseq_t`).
 #[derive(Clone, Debug)]
-struct CheatSeq {
+pub(crate) struct CheatSeq {
     sequence: Vec<u8>,
     p: usize,
 }
 
 impl CheatSeq {
-    fn new(sequence: &[u8]) -> CheatSeq {
+    pub(crate) fn new(sequence: &[u8]) -> CheatSeq {
         CheatSeq {
             sequence: sequence.to_vec(),
             p: 0,
@@ -141,7 +141,7 @@ impl CheatSeq {
 
     /// `cht_CheckCheat`: called in st_stuff module, which handles the
     /// input. Returns true if the cheat was successful.
-    fn check(&mut self, key: u8) -> bool {
+    pub(crate) fn check(&mut self, key: u8) -> bool {
         let mut rc = false;
 
         if self.sequence[self.p] == 0 {

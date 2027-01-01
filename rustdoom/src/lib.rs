@@ -25,6 +25,7 @@
 //!   `r_plane.c`, `r_draw.c`)
 
 pub mod angle;
+pub mod automap;
 pub mod bbox;
 pub mod finale;
 pub mod fixed;

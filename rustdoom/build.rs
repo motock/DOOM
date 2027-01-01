@@ -1,4 +1,4 @@
-//! Takes the words of the finale, the menus and the status bar from the C game's
+//! Takes the words of the finale, the menus, the status bar and the map from the C game's
 //! `d_englsh.h` and `dstrings.c`, so that they stay in the one place
 //! they have in this repository.
 
@@ -57,6 +57,15 @@ const MENU: [&str; 20] = [
     "GAMMALVL3",
     "GAMMALVL4",
     "EMPTYSTRING",
+];
+
+const AUTOMAP: [&str; 6] = [
+    "AMSTR_FOLLOWON",
+    "AMSTR_FOLLOWOFF",
+    "AMSTR_GRIDON",
+    "AMSTR_GRIDOFF",
+    "AMSTR_MARKEDSPOT",
+    "AMSTR_MARKSCLEARED",
 ];
 
 const STATUS: [&str; 12] = [
@@ -216,6 +225,9 @@ fn main() {
     let dir = env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     let dir = Path::new(&dir);
     fs::write(dir.join("finale_text.rs"), constants(&english, &FINALE))
+        .expect("the output can be written");
+
+    fs::write(dir.join("am_text.rs"), constants(&english, &AUTOMAP))
         .expect("the output can be written");
 
     fs::write(dir.join("st_text.rs"), constants(&english, &STATUS))

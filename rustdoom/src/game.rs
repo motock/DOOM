@@ -12,6 +12,7 @@
 //! are over), and the parts of the original that talk to the menu, the
 //! status bar, the map and the network.
 
+use crate::automap::Automap;
 use crate::finale::{Finale, FinaleAction};
 use crate::info::MF_SHADOW;
 use crate::intermission::Intermission;
@@ -565,6 +566,8 @@ pub struct Game {
 
     pub savegameslot: i32,
     pub savedescription: String,
+    /// The map of the level.
+    pub automap: Automap,
     /// The bar at the bottom of the screen.
     pub status_bar: StatusBar,
     /// The tally and the map between levels.
@@ -636,6 +639,7 @@ impl Game {
             recorded: None,
             savegameslot: 0,
             savedescription: String::new(),
+            automap: Automap::new(),
             status_bar: StatusBar::new(mode),
             intermission: Intermission::new(),
             finale: Finale::new(),
@@ -787,14 +791,17 @@ impl Game {
 
         if self.state == GameState::Level {
             // (The heads-up display has the event first.)
-            let mut status_bar = std::mem::take(&mut self.status_bar);
-            let eaten = status_bar.responder(self, ev);
-            self.status_bar = status_bar;
-            if eaten {
+            if self.status_bar_responder(ev) {
                 // status window ate it
                 return true;
             }
-            // (The map comes after.)
+            let mut automap = std::mem::take(&mut self.automap);
+            let eaten = automap.responder(self, ev);
+            self.automap = automap;
+            if eaten {
+                // automap ate it
+                return true;
+            }
         }
 
         if self.state == GameState::Finale && self.finale.responder(matches!(ev, Event::KeyDown(_)))
@@ -911,10 +918,17 @@ impl Game {
                 if !held {
                     world.ticker();
                 }
+                if std::mem::take(&mut world.am_stop) && self.automap.active {
+                    // don't die in auto map, switch view prior to dying
+                    self.stop_automap();
+                }
+            }
+            if let Some(world) = self.world.as_mut() {
                 if std::mem::take(&mut world.st_start) {
                     self.status_bar.start(world);
                 }
                 self.status_bar.ticker(world);
+                self.automap.ticker(world);
 
                 // `G_ExitLevel` and `G_SecretExitLevel`
                 match world.exit.take() {
@@ -1018,7 +1032,9 @@ impl Game {
             }
         }
 
-        // (The map is put away here.)
+        if self.automap.active {
+            self.stop_automap();
+        }
 
         let Some(world) = self.world.as_mut() else {
             return Ok(());
@@ -1100,6 +1116,7 @@ impl Game {
 
         self.state = GameState::Intermission;
         self.viewactive = false;
+        self.automap.active = false;
 
         let deathmatch = self.deathmatch != 0;
         let world = self.world.as_mut().expect("a level was played");
@@ -1115,6 +1132,21 @@ impl Game {
         // The intermission sets some of these right for itself.
         self.wminfo = self.intermission.wbs;
         Ok(())
+    }
+
+    /// Hands an event to the status bar (`ST_Responder`).
+    pub(crate) fn status_bar_responder(&mut self, ev: Event) -> bool {
+        let mut status_bar = std::mem::take(&mut self.status_bar);
+        let eaten = status_bar.responder(self, ev);
+        self.status_bar = status_bar;
+        eaten
+    }
+
+    /// `AM_Stop`
+    fn stop_automap(&mut self) {
+        let mut automap = std::mem::take(&mut self.automap);
+        automap.stop(self);
+        self.automap = automap;
     }
 
     /// `F_StartFinale`
@@ -1344,6 +1376,7 @@ impl Game {
         self.usergame = true;
         self.paused = false;
         self.demoplayback = false;
+        self.automap.active = false;
         self.viewactive = true;
         self.episode = episode;
         self.map = map;

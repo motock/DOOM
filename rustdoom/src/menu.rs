@@ -1609,6 +1609,7 @@ impl FontWidths {
 /// go at it, and the game gets what the menu leaves. Returns whether
 /// anyone took it.
 pub fn process_event(menu: &mut Menu, game: &mut Game, ev: Event, time: i32) -> bool {
+    menu.automapactive = game.automap.active;
     if menu.responder(game, ev, time) {
         // menu ate the event
         return true;

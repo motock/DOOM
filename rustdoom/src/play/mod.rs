@@ -264,6 +264,9 @@ pub struct World {
     /// The slope the player's bullets fly at.
     pub bulletslope: Fixed,
 
+    /// Set when the player at the screen dies: the map, if it is up,
+    /// is to go away (`AM_Stop`).
+    pub am_stop: bool,
     /// Set when the player at the screen is put in the level: the
     /// status bar is to start over (`ST_Start`).
     pub st_start: bool,
@@ -352,6 +355,7 @@ impl World {
             soundtarget: None,
             bulletslope: Fixed::ZERO,
             st_start: false,
+            am_stop: false,
             unported: Vec::new(),
             leveltime: 0,
             totalkills: 0,
