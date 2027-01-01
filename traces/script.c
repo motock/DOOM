@@ -8,6 +8,8 @@
 //   -script cheats  type cheat codes
 //   -script volume  set the volume of the sounds lower, to none, and back
 //   -script music   work the title, the menu and a game with keys
+//   -script settings  write the settings to the file named by -out
+//   -script shot    take a picture of the screen at tic 100
 //   -script spawn   write a trace line for five maps as they are set up
 
 #include <string.h>
@@ -25,7 +27,10 @@
 
 void G_DoSaveGame (void);
 void D_PostEvent (event_t* ev);
+void M_SaveDefaults (void);
+extern char*	defaultfile;
 extern boolean	singletics;
+extern gamestate_t wipegamestate;
 
 static void Flow (void)
 {
@@ -133,6 +138,30 @@ static void Music (void)
 	I_Error ("played");
 }
 
+static char* Out (void)
+{
+    int		p = M_CheckParm ("-out");
+
+    if (!p || p >= myargc-1)
+	I_Error ("-out: no file");
+    return myargv[p+1];
+}
+
+static void Shot (void)
+{
+    if (gametic == 100)
+	G_ScreenShot ();
+    if (gametic == 101)
+	I_Error ("taken");
+}
+
+static void Settings (void)
+{
+    defaultfile = Out ();
+    M_SaveDefaults ();
+    I_Error ("written");
+}
+
 static void Spawn (void)
 {
     static const int	maps[5][2] = {{2,5}, {2,3}, {2,7}, {4,8}, {0,1}};
@@ -159,6 +188,10 @@ void T_Ticker (void)
 	Volume ();
     else if (!strcmp (script, "music"))
 	Music ();
+    else if (!strcmp (script, "settings"))
+	Settings ();
+    else if (!strcmp (script, "shot"))
+	Shot ();
     else if (!strcmp (script, "spawn"))
 	Spawn ();
     else if (!strcmp (script, "save") && gametic == 1000)
@@ -173,4 +206,6 @@ void T_Ticker (void)
     }
 
     G_Ticker ();
+    // No melt from one screen to the next: it goes by the clock.
+    wipegamestate = gamestate;
 }

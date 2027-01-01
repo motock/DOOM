@@ -52,6 +52,13 @@ and writes these traces there. It needs what building the game needs.
       the title, the menu and a game worked with keys: what s_sound.c
       asks of i_music.c, with the tic. The same as
       rustdoom/tests/demos/music.txt
+  default.cfg, some.cfg
+      the settings file the game writes when it found none, and when it
+      read rustdoom/tests/settings/some.cfg: default.cfg and
+      some_written.cfg in that directory
+  shot.pcx
+      the picture of the screen at tic 100 of demo1.
+      rustdoom/tests/screen_shot.rs has its length and hash
 
 What is done to the game in flow.txt and those after it is in script.c,
 and the sounds are written by sound.c. Neither is part of the game.
