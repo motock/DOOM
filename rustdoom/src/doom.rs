@@ -13,6 +13,7 @@ use std::collections::VecDeque;
 use crate::game::{Event, Game, GameAction, GameState};
 use crate::hud::View;
 use crate::menu::{process_event, Menu, Request};
+use crate::misc::write_file;
 use crate::play::player::{PlayerState, TicCmd, MAXPLAYERS};
 use crate::play::{GameMode, Skill};
 use crate::rdata::{Pictures, RenderData};
@@ -212,6 +213,13 @@ impl<'a> Doom<'a> {
         Ok(())
     }
 
+    /// Puts a message at the top of the screen.
+    fn tell(&mut self, message: &'static str) {
+        if let Some(world) = self.game.world.as_mut() {
+            world.players[self.game.consoleplayer].message = Some(message);
+        }
+    }
+
     /// Carries out what the menu and the game have asked for.
     fn requests(&mut self) -> Result<(), WadError> {
         for request in std::mem::take(&mut self.menu.requests) {
@@ -227,9 +235,12 @@ impl<'a> Doom<'a> {
 
         if let Some((slot, save)) = self.game.saved.take() {
             let name = self.menu.save_dir.join(crate::game::save_game_name(slot));
-            std::fs::write(&name, save).map_err(|err| {
-                WadError::BadLump(format!("could not write {}: {err}", name.display()))
-            })?;
+            if let Err(err) = write_file(&name, &save) {
+                // The game goes on, and what was saved there before is
+                // still there.
+                eprintln!("could not write {}: {err}", name.display());
+                self.tell("the game could not be saved!");
+            }
         }
 
         if self.game.quit {

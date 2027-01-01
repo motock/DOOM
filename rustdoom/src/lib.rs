@@ -46,6 +46,7 @@ pub mod info;
 pub mod intermission;
 pub mod level;
 pub mod menu;
+pub mod misc;
 pub mod play;
 pub mod random;
 pub mod rdata;
