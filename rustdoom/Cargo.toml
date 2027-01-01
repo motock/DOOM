@@ -7,3 +7,17 @@ license = "GPL-2.0-or-later"
 publish = false
 
 [dependencies]
+
+[features]
+# The game in a window. Needs the SDL2 library (and sdl2-config, or
+# pkg-config, to find it).
+sdl2 = []
+
+[[bin]]
+name = "rustdoom"
+path = "src/main.rs"
+
+[[bin]]
+name = "rustdoom-sdl"
+path = "src/bin/rustdoom-sdl.rs"
+required-features = ["sdl2"]

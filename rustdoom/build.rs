@@ -264,7 +264,34 @@ fn quit_messages(strings: &[String], english: &[String]) -> String {
     out
 }
 
+/// Tells the linker where SDL2 is, when the window is built: asks
+/// `sdl2-config`, then `pkg-config`, for the `-L` directories.
+fn find_sdl2() {
+    if env::var_os("CARGO_FEATURE_SDL2").is_none() {
+        return;
+    }
+    let tries: [(&str, &[&str]); 2] = [
+        ("sdl2-config", &["--libs"]),
+        ("pkg-config", &["--libs", "sdl2"]),
+    ];
+    for (program, args) in tries {
+        let Ok(output) = std::process::Command::new(program).args(args).output() else {
+            continue;
+        };
+        if !output.status.success() {
+            continue;
+        }
+        for word in String::from_utf8_lossy(&output.stdout).split_whitespace() {
+            if let Some(dir) = word.strip_prefix("-L") {
+                println!("cargo:rustc-link-search=native={dir}");
+            }
+        }
+        return;
+    }
+}
+
 fn main() {
+    find_sdl2();
     let english = lines_of(Path::new("../linuxdoom-1.10/d_englsh.h"));
     let strings = lines_of(Path::new("../linuxdoom-1.10/dstrings.c"));
 
