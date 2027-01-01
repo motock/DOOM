@@ -1126,6 +1126,9 @@ impl World {
                 return;
             }
 
+            // Read again: a teleporter crossed on the way to the wall
+            // has taken the momentum away.
+            let (momx, momy) = (self.mo(mo).momx, self.mo(mo).momy);
             self.mv.tmxmove = momx.mul(self.mv.bestslidefrac);
             self.mv.tmymove = momy.mul(self.mv.bestslidefrac);
 
