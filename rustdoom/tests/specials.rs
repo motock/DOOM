@@ -1,5 +1,6 @@
 //! Lines that do more than the original can stand: more lifts and
-//! buttons at a time than it has places for.
+//! buttons at a time than it has places for, a door in a wall without a
+//! back, a pillar without a ring around it.
 
 mod common;
 
@@ -120,4 +121,58 @@ fn more_than_sixteen_buttons_pop_back() {
         world.ticker();
     }
     assert_eq!(pressed(&world, off), 20);
+}
+
+#[test]
+fn a_door_without_a_back_does_not_open() {
+    for special in [1, 31, 117, 118] {
+        let mut world = e1m1();
+        let line = walls(&world)[0];
+        world.level.lines[line].special = special;
+        use_line(&mut world, line);
+        assert!(world.level.sectors.iter().all(|s| s.specialdata.is_none()));
+    }
+}
+
+/// Uses a line that sinks the pillars with a tag, with this sector as
+/// the one pillar.
+fn donut(world: &mut World, pillar: usize) {
+    let line = walls(world)[0];
+    world.level.lines[line].special = 9;
+    world.level.lines[line].tag = 100;
+    world.level.sectors[pillar].tag = 100;
+    use_line(world, line);
+}
+
+#[test]
+fn a_pillar_without_a_ring_does_not_sink() {
+    let mut world = e1m1();
+    // A sector whose first line is a wall.
+    let pillar = (0..world.level.sectors.len())
+        .find(|&sector| {
+            let first = world.level.sectors[sector].lines[0];
+            world.level.lines[first].backsector.is_none()
+        })
+        .unwrap();
+    donut(&mut world, pillar);
+    assert!(world.level.sectors[pillar].specialdata.is_none());
+}
+
+#[test]
+fn a_ring_with_a_wall_around_it_rises() {
+    let mut moved = 0;
+    for pillar in 0..e1m1().level.sectors.len() {
+        let mut world = e1m1();
+        let first = world.level.sectors[pillar].lines[0];
+        let ring = match &world.level.lines[first] {
+            line if line.backsector.is_none() => continue,
+            line if line.frontsector == Some(pillar) => line.backsector.unwrap(),
+            line => line.frontsector.unwrap(),
+        };
+        donut(&mut world, pillar);
+
+        // Unless it is where it goes to already.
+        moved += world.level.sectors[ring].specialdata.is_some() as usize;
+    }
+    assert!(moved > 0);
 }

@@ -279,9 +279,11 @@ impl World {
         }
 
         // if the sector has an active thinker, use it
-        let side = self.level.lines[line].sidenum[1];
-        assert!(side >= 0, "EV_VerticalDoor: a door line with one side");
-        let sec = self.level.sides[side as usize].sector;
+        // (Behind a line with one side there is nothing to open. The
+        // original takes what lies before its list of sides for one.)
+        let Some(sec) = self.level.lines[line].backsector else {
+            return;
+        };
 
         if let Some(id) = self.level.sectors[sec].specialdata {
             if let 1 | 26 | 27 | 28 | 117 = special {
