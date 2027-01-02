@@ -12,6 +12,7 @@ use super::defs::{Routine, LISTED, MULTIPLAYER, WAITINGLINES};
 use super::draw::{string_width, write_text};
 use super::field::{type_key, Typed};
 use super::{Answer, Menu, MenuId, LINEHEIGHT};
+use crate::misc::net_settings::NetSettings;
 use crate::net::lobby::host::HostSetup;
 use crate::net::lobby::packet::GameInfo;
 use crate::net::lobby::who::{Name, NAMESIZE};
@@ -257,6 +258,30 @@ impl Menu {
         self.multiplayer.maps = maps;
         let main = &mut self.defs[MenuId::Main as usize];
         main.items.insert(1, MULTIPLAYER);
+    }
+
+    /// The name and the address, to be kept for the next run.
+    pub fn net_settings(&self) -> NetSettings {
+        NetSettings {
+            name: self.multiplayer.name.clone(),
+            address: self.multiplayer.address.clone(),
+        }
+    }
+
+    /// Takes the name and the address of the last run, as far as they
+    /// could have been typed.
+    pub fn apply_net_settings(&mut self, settings: &NetSettings) {
+        let game = &mut self.multiplayer;
+        for (field, kept) in [
+            (Field::Name, &settings.name),
+            (Field::Address, &settings.address),
+        ] {
+            let kept = kept.to_ascii_uppercase();
+            let typed = |c: char| (' '..='_').contains(&c) && field.takes(c as u8);
+            if !kept.is_empty() && kept.len() <= field.room().0 && kept.chars().all(typed) {
+                *game.line(field) = kept;
+            }
+        }
     }
 
     /// Has a line typed, as the description of a saved game is.
