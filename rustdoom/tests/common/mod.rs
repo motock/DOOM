@@ -5,6 +5,7 @@ pub mod party;
 pub mod saved;
 pub mod scenario;
 pub mod spoil;
+pub mod wires;
 
 use std::path::PathBuf;
 

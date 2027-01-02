@@ -324,7 +324,7 @@ impl<'a> Doom<'a> {
     }
 
     /// Carries out what the menu and the game have asked for.
-    fn requests(&mut self) -> Result<(), WadError> {
+    pub(crate) fn requests(&mut self) -> Result<(), WadError> {
         // The sounds first: a slider clicks before it moves.
         for sfx in std::mem::take(&mut self.menu.sounds) {
             self.game.start_sound(sfx);
@@ -382,17 +382,25 @@ impl<'a> Doom<'a> {
     /// until the next tic.
     pub fn tick(&mut self) -> Result<(), WadError> {
         self.game.sounds.clear();
+        self.process_events()?;
 
-        // D_ProcessEvents: send all the events of the given timestamp
-        // down the responder chain
+        let mut cmds = [TicCmd::default(); MAXPLAYERS];
+        cmds[self.game.consoleplayer] = self.game.build_ticcmd();
+        self.run_tic(&cmds)
+    }
+
+    /// `D_ProcessEvents`: send all the events of the given timestamp
+    /// down the responder chain
+    pub(crate) fn process_events(&mut self) -> Result<(), WadError> {
         while let Some(ev) = self.events.pop_front() {
             process_event(&mut self.menu, &mut self.game, ev, self.time);
             self.requests()?;
         }
+        Ok(())
+    }
 
-        let mut cmds = [TicCmd::default(); MAXPLAYERS];
-        cmds[self.game.consoleplayer] = self.game.build_ticcmd();
-
+    /// The tic itself: the menu and the game have theirs.
+    pub(crate) fn run_tic(&mut self, cmds: &[TicCmd; MAXPLAYERS]) -> Result<(), WadError> {
         if self.game.advancedemo {
             self.do_advance_demo()?;
         }
@@ -401,7 +409,7 @@ impl<'a> Doom<'a> {
             wad: self.wad,
             data: &self.data,
         };
-        self.game.ticker(self.wad, &pictures, &cmds)?;
+        self.game.ticker(self.wad, &pictures, cmds)?;
 
         // The animated pictures of walls and floors, which the level's
         // tic sets from the time it started with.
