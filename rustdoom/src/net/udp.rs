@@ -8,6 +8,7 @@ use std::io::{self, ErrorKind};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, ToSocketAddrs, UdpSocket};
 
 use super::game::Transport;
+use super::lobby::Link;
 
 /// The port of the game (`DOOMPORT`).
 pub const DOOMPORT: u16 = 5029;
@@ -17,40 +18,100 @@ const MAXSTRANGERS: usize = 64;
 /// the room for it as an error, so there is room for every one.
 const MAXDATAGRAM: usize = 65536;
 
-/// The network, with the addresses of the other computers.
-pub struct Udp {
+/// A port that takes packets from anyone, before the game has others to
+/// name.
+pub struct Port {
     socket: UdpSocket,
-    /// Of node 1 and the ones after it.
-    others: Vec<SocketAddrV4>,
     /// Where a packet arrives.
     datagram: Vec<u8>,
+}
+
+impl Port {
+    /// Takes the port on every address of this computer, or any port
+    /// that is free for 0.
+    pub fn open(port: u16) -> io::Result<Port> {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?;
+        socket.set_nonblocking(true)?;
+        Ok(Port {
+            socket,
+            datagram: vec![0; MAXDATAGRAM],
+        })
+    }
+
+    /// The port taken.
+    pub fn number(&self) -> io::Result<u16> {
+        Ok(self.socket.local_addr()?.port())
+    }
+
+    /// The next packet, or nothing for one with no IPv4 address.
+    fn next(&mut self) -> io::Result<Option<(SocketAddrV4, &[u8])>> {
+        match self.socket.recv_from(&mut self.datagram)? {
+            (length, SocketAddr::V4(from)) => Ok(Some((from, &self.datagram[..length]))),
+            (_, SocketAddr::V6(_)) => Ok(None),
+        }
+    }
+}
+
+impl Link for Port {
+    fn send(&mut self, to: SocketAddrV4, packet: &[u8]) {
+        // One that can not be sent is one more that got lost: whoever
+        // wants something asks again.
+        let _ = self.socket.send_to(packet, to);
+    }
+
+    fn receive(&mut self, buffer: &mut [u8]) -> io::Result<Option<(SocketAddrV4, usize)>> {
+        for _ in 0..MAXSTRANGERS {
+            match self.next() {
+                Ok(Some((from, packet))) => {
+                    let kept = packet.len().min(buffer.len());
+                    buffer[..kept].copy_from_slice(&packet[..kept]);
+                    return Ok(Some((from, packet.len())));
+                }
+                Ok(None) => {}
+                Err(err) => match err.kind() {
+                    ErrorKind::WouldBlock => return Ok(None),
+                    // Some systems tell here that a packet we sent
+                    // found nobody.
+                    ErrorKind::ConnectionRefused
+                    | ErrorKind::ConnectionReset
+                    | ErrorKind::Interrupted => {}
+                    _ => return Err(err),
+                },
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// The network, with the addresses of the other computers.
+pub struct Udp {
+    port: Port,
+    /// Of node 1 and the ones after it.
+    others: Vec<SocketAddrV4>,
 }
 
 impl Udp {
     /// `I_InitNetwork`: takes the port on every address of this
     /// computer.
     pub fn open(port: u16, others: Vec<SocketAddrV4>) -> io::Result<Udp> {
-        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?;
-        socket.set_nonblocking(true)?;
-        Ok(Udp {
-            socket,
-            others,
-            datagram: vec![0; MAXDATAGRAM],
-        })
+        Ok(Udp::over(Port::open(port)?, others))
+    }
+
+    /// Goes on with a port that is open: the others know this computer
+    /// by it.
+    pub fn over(port: Port, others: Vec<SocketAddrV4>) -> Udp {
+        Udp { port, others }
     }
 
     /// The port taken, for when it was left to the system with 0.
     pub fn port(&self) -> io::Result<u16> {
-        Ok(self.socket.local_addr()?.port())
+        self.port.number()
     }
 
     /// Who a packet is from. The C game sends from another port than it
     /// listens on, so one from a port nobody has is from the first
     /// computer with that address.
-    fn node(&self, from: SocketAddr) -> Option<usize> {
-        let SocketAddr::V4(from) = from else {
-            return None;
-        };
+    fn node(&self, from: SocketAddrV4) -> Option<usize> {
         let others = &self.others;
         others
             .iter()
@@ -62,31 +123,18 @@ impl Udp {
 
 impl Transport for Udp {
     fn send(&mut self, node: usize, packet: &[u8]) {
-        // One that can not be sent is one more that got lost: the
-        // original does not look either.
-        let _ = self.socket.send_to(packet, self.others[node - 1]);
+        // The original does not look whether it was sent either.
+        self.port.send(self.others[node - 1], packet);
     }
 
     fn receive(&mut self, buffer: &mut [u8]) -> io::Result<Option<(usize, usize)>> {
         for _ in 0..MAXSTRANGERS {
-            match self.socket.recv_from(&mut self.datagram) {
-                Ok((length, from)) => {
-                    // (else somebody is sending us something)
-                    if let Some(node) = self.node(from) {
-                        let kept = length.min(buffer.len());
-                        buffer[..kept].copy_from_slice(&self.datagram[..kept]);
-                        return Ok(Some((node, length)));
-                    }
-                }
-                Err(err) => match err.kind() {
-                    ErrorKind::WouldBlock => return Ok(None),
-                    // Some systems tell here that a packet we sent
-                    // found nobody.
-                    ErrorKind::ConnectionRefused
-                    | ErrorKind::ConnectionReset
-                    | ErrorKind::Interrupted => {}
-                    _ => return Err(err),
-                },
+            let Some((from, length)) = self.port.receive(buffer)? else {
+                return Ok(None);
+            };
+            // (else somebody is sending us something)
+            if let Some(node) = self.node(from) {
+                return Ok(Some((node, length)));
             }
         }
         Ok(None)
