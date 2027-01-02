@@ -11,6 +11,8 @@
 //! Not done here yet: spawning the map's things, which needs the play
 //! simulation.
 
+mod check;
+
 use crate::angle::Angle;
 use crate::bbox::{self, BBox, BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP};
 use crate::fixed::{Fixed, FRACBITS};
@@ -288,6 +290,8 @@ impl Level {
             &vertexes,
             &blockmap,
         )?;
+        check::check_subsectors(&subsectors, segs.len())?;
+        check::check_nodes(&nodes, subsectors.len())?;
 
         let things = load_things(wad.lump(lumpnum + ML_THINGS));
 

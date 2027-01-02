@@ -245,7 +245,8 @@ impl World {
         self.mv.t2x = b.x;
         self.mv.t2y = b.y;
 
-        // the head node is the last node output
-        self.cross_bsp_node((self.level.nodes.len() - 1) as u16)
+        // The head node is the last node output. Without nodes that is
+        // -1, which stands for the only subsector.
+        self.cross_bsp_node(self.level.nodes.len().wrapping_sub(1) as u16)
     }
 }
