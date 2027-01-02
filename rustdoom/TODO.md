@@ -42,4 +42,14 @@ only the renderer has anything to gain.
 - [ ] Demo tools: scrub through a demo, compare two traces, show on
       the map where two runs part.
 - [ ] An OPL synthesizer in Rust as a second music backend.
+- [ ] Recorded music: play OGG or FLAC files from a folder, named
+      after the music lumps, in place of the MIDI scores; the score
+      stays as the fallback. The player supplies the files.
+- [ ] Mix the sound effects at 44,100 or 48,000 Hz with smoother
+      resampling, with an option to keep the original 11,025 Hz sound.
+- [ ] Replacement sound effects of higher quality from add-on files
+      (comes with mods); the mixer then has to take samples at other
+      rates.
+- [ ] Say in the README how to choose a better SoundFont for the
+      music (`SDL_SOUNDFONTS`), which is the cheapest gain of all.
 - [ ] Boom-compatible maps (the larger step after vanilla mods).
