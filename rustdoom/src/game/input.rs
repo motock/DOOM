@@ -102,6 +102,9 @@ pub struct Input {
     joyxmove: i32,
     joyymove: i32,
     joybuttons: [bool; 4],
+    /// How far the mouse turns the player in the last command that was
+    /// made: what of its `angleturn` does not come from a key.
+    pub(crate) mouseturn: i16,
 }
 
 impl Default for Input {
@@ -122,6 +125,7 @@ impl Default for Input {
             joyxmove: 0,
             joyymove: 0,
             joybuttons: [false; 4],
+            mouseturn: 0,
         }
     }
 }
@@ -149,6 +153,27 @@ impl Input {
             .is_some_and(|&held| held)
     }
 
+    /// Whether what would turn the player steps sideways.
+    fn strafes(&self) -> bool {
+        let c = &self.controls;
+        self.key(c.key_strafe) || self.mousebutton(c.mousebstrafe) || self.joybutton(c.joybstrafe)
+    }
+
+    /// A movement of the mouse, as its speed in the menu makes it.
+    fn mouse_move(&self, by: i32) -> i32 {
+        by.wrapping_mul(self.controls.mouse_sensitivity + 5) / 10
+    }
+
+    /// How far a movement of the mouse, the `x` of its event, turns the
+    /// player when a command is made of it.
+    pub(crate) fn mouse_turn(&self, x: i32) -> i16 {
+        if self.strafes() {
+            0
+        } else {
+            self.mouse_move(x).wrapping_mul(-0x8) as i16
+        }
+    }
+
     /// Forgets everything held, as at the start of a level.
     pub(super) fn clear(&mut self) {
         self.gamekeydown = [false; NUMKEYS];
@@ -168,9 +193,7 @@ impl Input {
         let mut cmd = TicCmd::default();
         let mut turn: i32 = 0;
 
-        let strafe = self.key(c.key_strafe)
-            || self.mousebutton(c.mousebstrafe)
-            || self.joybutton(c.joybstrafe);
+        let strafe = self.strafes();
         let speed = (self.key(c.key_speed) || self.joybutton(c.joybspeed)) as usize;
 
         let mut forward = 0;
@@ -310,10 +333,12 @@ impl Input {
         if c.mouse_move {
             forward += self.mousey;
         }
+        self.mouseturn = 0;
         if strafe {
             side += self.mousex * 2;
         } else {
             turn -= self.mousex * 0x8;
+            self.mouseturn = (-self.mousex * 0x8) as i16;
         }
 
         self.mousex = 0;
@@ -349,8 +374,8 @@ impl Input {
                 self.mousebuttons[0] = buttons & 1 != 0;
                 self.mousebuttons[1] = buttons & 2 != 0;
                 self.mousebuttons[2] = buttons & 4 != 0;
-                self.mousex = x.wrapping_mul(self.controls.mouse_sensitivity + 5) / 10;
-                self.mousey = y.wrapping_mul(self.controls.mouse_sensitivity + 5) / 10;
+                self.mousex = self.mouse_move(x);
+                self.mousey = self.mouse_move(y);
                 // eat events
                 true
             }
