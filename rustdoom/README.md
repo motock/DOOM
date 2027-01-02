@@ -38,14 +38,22 @@ Done, each checked against the C code:
 | `automap` | `am_map.c` | DEMO1 with 47 key presses on the map (zooming both ways, moving, marks, grid, its cheat code, the whole-level map): its place and scale before each of 4,991 tics and the 1,117 pictures drawn are the C game's; it goes away by itself when the player dies |
 | `hud` | `hu_stuff.c`, `hu_lib.c` | DEMO1 with its pickup messages, the map up and down, cheat codes and typed lines of chat: the state of the display before each of 5,007 tics and the 1,981 screens drawn and rubbed out are the C game's |
 | `sounds`, `play::sound` | `sounds.c`, the first half of `S_StartSoundAtVolume` in `s_sound.c` | the 1,449 sounds that can be heard in the three demos are started at the same tics, with the C game's volume, side and pitch |
-| `video` | `v_video.c` (drawing a picture) | through the two above |
+| `sounds::channels`, `sounds::mixer` | the second half of `s_sound.c`, `i_sound.c` | the three shareware demos, and DEMO1 with sixteen channels at full volume: after every tic the channels, the sounds in the mixer with their volumes and steps, and the samples that come out are the C game's |
+| `music` | the music half of `s_sound.c` | the title, the menu and a game worked with keys: the songs are started, stopped, held and made louder at the same tics as in the C game |
+| `music::mus` | `I_MusToMidi` in `i_music.c` | the 13 songs of the shareware WAD become the C game's MIDI files, byte for byte |
+| `misc` | `m_misc.c` | the settings file is written byte for byte as the C game writes it, also after it has read one with odd values in it |
+| `video` | `v_video.c` (drawing a picture) | through the pictures of the other rows |
+| `video::pcx` | `WritePCXfile` in `m_misc.c` | a screen shot in the middle of DEMO1 is the C game's file, byte for byte |
 | `doom` | `d_main.c` (events, a tic of everything, drawing a frame, the title sequence), `r_draw.c` (the border round a small view), `p_spec.c` (animated wall and floor pictures) | DEMO1 with 35 keys and a pause (the view made smaller and larger, the menu, the help screen, the map, the brightness, messages off and on, cheat codes): of the 3,606 whole frames compared, with their colours, all are the C game's but three, which differ in one or two pixels (see below) |
 | `wipe` | `f_wipe.c` (the melt) | three melts in DEMO1, one of them with the menu up: the 118 frames of the melts and the 1,097 frames of the game around them are the C game's |
 | `rustdoom-sdl` (a program) | `i_video.c`, the loop of `d_main.c` | by running it; it is not compared with the C game |
-| `render` | `r_main.c`, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_draw.c`, `r_sky.c` | 240 views of three maps are pixel for pixel what the C game draws |
+| `render` | `r_main.c`, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_draw.c`, `r_sky.c` | 240 views of three maps are pixel for pixel what the C game draws; of the 5,026 frames of DEMO1 in low detail and views of several sizes, all are the C game's but three (see below) |
 
 The renderer draws walls, floors, ceilings, the sky, see-through
-walls, things and the player's weapon. It has no low detail mode.
+walls, things and the player's weapon, in high and in low detail. Low
+detail did not work in linuxdoom-1.10: it was switched off in the menu
+and stopped the game when the settings asked for it. It is repaired in
+the C game of this repository, which is what this one is compared with.
 
 The play simulation is complete for DOOM: it plays the three shareware
 demos from start to end and matches the C game's trace at every tic.
@@ -84,8 +92,19 @@ depends on whether sounds are started; the check above had them off in
 both games.
 
 Every sound and piece of music is started where the C game starts it,
-with its volume, side and pitch, and put in a list (`game.sounds`).
-Nothing plays that list yet.
+with its volume, side and pitch, and put in a list (`game.sounds`) that
+holds what the last tic started. `sounds::player` takes it from there:
+the sounds to the channels and the mixer, which fills a buffer with
+samples and knows of no audio device, and the music to a
+`MusicBackend`.
+
+`MusicBackend` (in `music`) is all that the game knows of whatever
+plays the music: play a song of the WAD, stop, hold, go on, and how
+loud. To play it in another way, with a synthesizer written in Rust for
+one, implement it and return it from `open_music` in
+`src/bin/rustdoom-sdl.rs`. Nothing in the game has to change. There are
+two: `NullMusic`, which is silent, and the one of `rustdoom-sdl` that
+uses SDL2_mixer.
 
 The map keeps one slip of the original: when it goes away it means
 to tell the status bar so, but what the bar gets is the press of a
@@ -99,16 +118,28 @@ original chooses its key tables with `if (french)`, which tests a
 constant that is never zero. With that, A and Q change places, as do
 W and Z, and shift does not give the signs over the digits.
 
-In three of the frames compared, a pixel or two differ from the C
-game's. The top pixel of a column of a thing's picture is sometimes
+In three of the frames compared in high detail, and in three of those in
+low detail, a few pixels differ from the C game's. The top pixel of a column of a thing's picture is sometimes
 read from one byte before the column's data, which the drawing code
 takes as the 128th byte after it. Where that lies past the end of the
 picture, the C game draws whatever is behind it in memory, and this
 one draws colour 0.
 
-Still to come: playing the sounds and the
-music, the settings file, and screen shots. Low detail mode is also
-missing from the renderer, and the keys can not be changed yet.
+The settings file is the C game's, `~/.doomrc`, and the two can share
+it. A value the game can not work with, such as a volume of 16, is
+passed over and the one to begin with is kept; the original takes it.
+As in the original, lines the game does not know are gone when it
+writes the file, and the keys of the menu and the map can not be
+changed.
+
+When a game can not be saved, a message says so and the play goes on;
+the file that was there before stays. A demo that is seen by a player
+who is not in it is not played.
+
+The shareware game is complete, for one player on one computer. Still
+to come: the monsters of DOOM II, its other maps and those of the
+registered game checked against the C game, add-on WADs, and network
+play.
 
 ## Building and testing
 
@@ -132,11 +163,27 @@ Without `-iwad` the WAD file is looked for in the directory named by
 `DOOMWADDIR`, then in the current one. The other options are those of
 the C program's window: `-1` to `-4` for the size of the window (3 to
 begin with), `-fullscreen`, `-skill 1-5`, `-warp episode map` and
-`-playdemo lump`. The keys are the original ones: the arrows, Ctrl to
-fire, Space to use, Shift to run, Alt to step sideways, Tab for the
-map and Escape for the menu. There is no sound yet, and the settings
-are not kept from one run to the next. Saved games go into the
-current directory.
+`-playdemo lump`, and
+
+- `-nosound` for no sounds and no music, `-nomusic` for no music
+- `-config file` for another settings file than `~/.doomrc`
+- `-nomouse` to leave the mouse alone
+- `-devparm` to have F1 write a picture of the screen, `DOOM00.pcx`
+
+The keys are the original ones: the arrows, Ctrl to fire, Space to use,
+Shift to run, Alt to step sideways, Tab for the map and Escape for the
+menu. W, A, S, D and E work next to them. All but those of the menu and
+the map can be changed in the settings file. The settings are written
+when the game is left. Saved games and screen shots go into the current
+directory.
+
+Music needs the SDL2_mixer library as well (`brew install sdl2_mixer`,
+or `libsdl2-mixer-dev` on Debian) and another feature:
+
+    cargo run --release --features sdl2-mixer --bin rustdoom-sdl -- -iwad doom1.wad
+
+Without it the game has its sounds and no music. On Linux SDL2_mixer
+needs a soundfont; see `../linuxdoom-1.10/README.sdl`.
 
 ## The tool
 

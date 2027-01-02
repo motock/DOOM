@@ -29,7 +29,11 @@
 //! - [`menu`]: the menus (`m_menu.c`)
 //! - [`status_bar`], [`hud`] and [`automap`]: what is drawn over and
 //!   below the view (`st_stuff.c`, `hu_stuff.c`, `am_map.c`)
-//! - [`sounds`]: the tables of sounds and music (`sounds.c`)
+//! - [`sounds`]: the tables of sounds and music (`sounds.c`), the sound
+//!   channels and the mixer (`s_sound.c`, `i_sound.c`)
+//! - [`music`]: which song plays, and what can play it (`s_sound.c`,
+//!   `i_music.c`)
+//! - [`misc`]: the settings file (`m_misc.c`)
 //! - [`video`] and [`wipe`]: drawing pictures and the melt between
 //!   screens (`v_video.c`, `f_wipe.c`)
 //! - [`doom`]: a tic and a frame of everything (`d_main.c`)
