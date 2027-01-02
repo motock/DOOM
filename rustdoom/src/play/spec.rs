@@ -15,6 +15,7 @@ use super::World;
 use crate::fixed::{Fixed, FRACUNIT};
 use crate::info::*;
 use crate::level::ML_TWOSIDED;
+use crate::wad::WadError;
 
 /// What came of moving a floor or a ceiling.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -478,7 +479,11 @@ impl World {
 
     /// `P_SpawnSpecials`: after the map has been loaded, scan for
     /// specials that spawn thinkers
-    pub(super) fn spawn_specials(&mut self) {
+    ///
+    /// A special that the game does not know is an error. The original
+    /// says so when a player first stands in such a sector
+    /// (`P_PlayerInSpecialSector`).
+    pub(super) fn spawn_specials(&mut self) -> Result<(), WadError> {
         //	Init special SECTORs.
         for i in 0..self.level.sectors.len() {
             match self.level.sectors[i].special {
@@ -506,7 +511,14 @@ impl World {
                 // DOOR RAISE IN 5 MINUTES
                 14 => self.spawn_door_raise_in_5_mins(i),
                 17 => self.spawn_fire_flicker(i),
-                _ => {}
+                // What the others do, they do to a player who stands
+                // in the sector.
+                0 | 5 | 7 | 11 | 16 => {}
+                special => {
+                    return Err(WadError::BadLump(format!(
+                        "sector {i} has an unknown special {special}"
+                    )))
+                }
             }
         }
 
@@ -514,5 +526,6 @@ impl World {
         self.linespeciallist = (0..self.level.lines.len())
             .filter(|&i| self.level.lines[i].special == 48)
             .collect();
+        Ok(())
     }
 }
