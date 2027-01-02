@@ -4,9 +4,11 @@
 //! `../linuxdoom-1.10` as well as to itself.
 //!
 //! - [`game`]: who sends which commands when, and when a tic is run
+//! - [`setup`]: what is played, as the first player says
 //! - [`players`]: what a tic of the game does for a network game
 //! - [`packet`]: the bytes of a packet
 
 pub mod game;
 pub mod packet;
 pub mod players;
+pub mod setup;
