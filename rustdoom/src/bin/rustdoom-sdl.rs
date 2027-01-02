@@ -4,19 +4,24 @@
 //!     rustdoom-sdl [-iwad file.wad] [-1|-2|-3|-4] [-fullscreen]
 //!                  [-skill 1-5] [-warp episode map]
 //!                  [-playdemo lump] [-frames count] [-nosound] [-nomusic]
+//!                  [-config file] [-nomouse] [-devparm]
 //!
 //! Without `-iwad` the WAD file is looked for in the directory named
 //! by DOOMWADDIR, or else in the current one. The digit options set
 //! how many times the window is larger than the picture (3 to begin
 //! with). `-frames` ends the program after that many frames, for
 //! trying it out. `-nosound` plays no sounds and no music,
-//! `-nomusic` no music.
+//! `-nomusic` no music. The settings are read from the file `-config`
+//! names, or `.doomrc` in the home directory as for the C game, and
+//! written there at the end. `-nomouse` leaves the mouse alone.
+//! `-devparm` lets F1 write a picture of the screen, `DOOM00.pcx`.
 //!
 //! SDL2 is called directly, with the few declarations below, so that
 //! the crate needs no others. Build with `--features sdl2`, or with
 //! `--features sdl2-mixer` to have music, which needs SDL2_mixer too.
 
 use std::ffi::{c_char, c_int, c_void, CStr};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::ptr::{null, null_mut};
@@ -38,6 +43,8 @@ use rustdoom::game::{
 use rustdoom::menu::{
     KEY_BACKSPACE, KEY_ENTER, KEY_EQUALS, KEY_ESCAPE, KEY_F1, KEY_F11, KEY_MINUS,
 };
+use rustdoom::misc::settings::Settings;
+use rustdoom::misc::write_file;
 use rustdoom::music::{MusicBackend, MusicPlayer, NullMusic};
 use rustdoom::play::{GameMode, Skill};
 use rustdoom::render::{SCREENHEIGHT, SCREENWIDTH};
@@ -232,11 +239,13 @@ struct Video {
     scaledtexture: *mut c_void,
     framepixels: Vec<u32>,
     mousebuttonstate: i32,
+    /// Whether the mouse plays the game (`mouseactive`).
+    mouseactive: bool,
 }
 
 impl Video {
     /// `I_InitGraphics`
-    fn new(multiply: c_int, fullscreen: bool) -> Result<Video, String> {
+    fn new(multiply: c_int, fullscreen: bool, grabmouse: bool) -> Result<Video, String> {
         // SAFETY: plain calls into SDL with strings that end with a
         // zero; every pointer that comes back is checked.
         unsafe {
@@ -293,7 +302,9 @@ impl Video {
                 SCREENHEIGHT as c_int * 6,
             );
 
-            SDL_SetRelativeMouseMode(1);
+            if grabmouse {
+                SDL_SetRelativeMouseMode(1);
+            }
 
             Ok(Video {
                 window,
@@ -302,6 +313,7 @@ impl Video {
                 scaledtexture,
                 framepixels: vec![0; SCREENWIDTH * SCREENHEIGHT],
                 mousebuttonstate: 0,
+                mouseactive: grabmouse,
             })
         }
     }
@@ -354,7 +366,7 @@ impl Video {
 
         // The game keeps only the latest mouse event of a tic, so all
         // motion since the last tic goes out as one event.
-        if mousechanged {
+        if mousechanged && self.mouseactive {
             doom.post_event(Event::Mouse {
                 buttons: self.mousebuttonstate,
                 x: mousedx.wrapping_shl(2),
@@ -442,6 +454,9 @@ struct Options {
     frames: Option<u32>,
     nosound: bool,
     nomusic: bool,
+    config: Option<PathBuf>,
+    nomouse: bool,
+    devparm: bool,
 }
 
 fn options() -> Result<Options, String> {
@@ -475,6 +490,12 @@ fn options() -> Result<Options, String> {
             "-frames" => options.frames = Some(number(&mut args, "-frames")? as u32),
             "-nosound" => options.nosound = true,
             "-nomusic" => options.nomusic = true,
+            "-config" => {
+                let file = args.next().ok_or("-config needs a file")?;
+                options.config = Some(PathBuf::from(file));
+            }
+            "-nomouse" => options.nomouse = true,
+            "-devparm" => options.devparm = true,
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -511,6 +532,30 @@ fn game_mode(wad: &Wad) -> GameMode {
     }
 }
 
+/// The file of the settings (`basedefault`). Without a home directory
+/// they are not kept.
+fn settings_file(options: &Options) -> Option<PathBuf> {
+    options.config.clone().or_else(|| {
+        std::env::var_os("HOME")
+            .filter(|home| !home.is_empty())
+            .map(|home| Path::new(&home).join(".doomrc"))
+    })
+}
+
+/// `M_LoadDefaults`: a file that is not there gives the settings to
+/// begin with. One that can not be read does too, but is then not to be
+/// written over, so that is an error.
+fn load_settings(file: Option<&Path>) -> Result<Settings, String> {
+    let Some(file) = file else {
+        return Ok(Settings::default());
+    };
+    match std::fs::read(file) {
+        Ok(bytes) => Ok(Settings::parse(&bytes)),
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(Settings::default()),
+        Err(err) => Err(format!("could not read {}: {err}", file.display())),
+    }
+}
+
 /// What plays the music: the one place that knows which backends there
 /// are. Music that can not be played leaves the sounds as they are.
 fn open_music(options: &Options) -> Box<dyn MusicBackend> {
@@ -527,14 +572,19 @@ fn open_music(options: &Options) -> Box<dyn MusicBackend> {
 
 /// `I_InitSound` and `S_Init`. Without a device the game goes on in
 /// silence, as the original does.
-fn open_sound(wad: &Wad, options: &Options) -> Result<(SoundPlayer, AudioDevice), String> {
+fn open_sound(
+    wad: &Wad,
+    options: &Options,
+    settings: &Settings,
+) -> Result<(SoundPlayer, AudioDevice), String> {
     let mixer = Mixer::new(wad, audio::OUTPUTRATE).map_err(|err| err.to_string())?;
     let mixer = Arc::new(Mutex::new(mixer));
     // Before the music: where only one device can be open, the sounds
     // have it.
     let device = AudioDevice::open(mixer.clone())?;
-    let music = MusicPlayer::new(open_music(options), 8);
-    Ok((SoundPlayer::new(mixer, 3, music), device))
+    let music = MusicPlayer::new(open_music(options), settings.number("music_volume"));
+    let channels = settings.number("snd_channels") as usize;
+    Ok((SoundPlayer::new(mixer, channels, music), device))
 }
 
 fn run() -> Result<(), String> {
@@ -544,7 +594,13 @@ fn run() -> Result<(), String> {
         .map_err(|err| err.to_string())?;
     let mode = game_mode(&wad);
 
+    let file = settings_file(&options);
+    let mut settings = load_settings(file.as_deref())?;
+
     let mut doom = Doom::new(&wad, mode).map_err(|err| err.to_string())?;
+    doom.apply_settings(&settings)
+        .map_err(|err| err.to_string())?;
+    doom.menu.devparm = options.devparm;
     if let Some(demo) = &options.playdemo {
         doom.play_demo(demo).map_err(|err| err.to_string())?;
     } else if options.skill.is_some() || options.warp.is_some() {
@@ -560,12 +616,16 @@ fn run() -> Result<(), String> {
         doom.start_game(skill, episode, map);
     }
 
-    let mut video = Video::new(options.multiply.unwrap_or(3), options.fullscreen)?;
+    let mut video = Video::new(
+        options.multiply.unwrap_or(3),
+        options.fullscreen,
+        settings.number("use_mouse") != 0 && !options.nomouse,
+    )?;
     // After the window, so that it is closed before SDL is stopped.
     let mut sound = if options.nosound {
         None
     } else {
-        open_sound(&wad, &options)
+        open_sound(&wad, &options, &settings)
             .inspect_err(|err| eprintln!("rustdoom-sdl: no sound: {err}"))
             .ok()
     };
@@ -574,7 +634,7 @@ fn run() -> Result<(), String> {
     // tics that the clock says are due, then draw a frame.
     let mut oldentertics = get_time();
     let mut frames = 0;
-    while !doom.quit {
+    'game: while !doom.quit {
         let mut counts;
         loop {
             let entertic = get_time();
@@ -596,7 +656,12 @@ fn run() -> Result<(), String> {
                 }
             }
             if doom.quit {
-                return Ok(());
+                // I_WaitVBL (105), to let the sound of quitting be heard
+                if sound.is_some() && doom.game.quit && options.playdemo.is_none() {
+                    // SAFETY: SDL is started.
+                    unsafe { SDL_Delay(1500) };
+                }
+                break 'game;
             }
         }
 
@@ -634,6 +699,14 @@ fn run() -> Result<(), String> {
         frames += 1;
         if options.frames.is_some_and(|count| frames >= count) {
             break;
+        }
+    }
+
+    // I_Quit: M_SaveDefaults
+    if let Some(file) = file {
+        doom.store_settings(&mut settings);
+        if let Err(err) = write_file(&file, &settings.to_bytes()) {
+            eprintln!("rustdoom-sdl: could not write {}: {err}", file.display());
         }
     }
     Ok(())
