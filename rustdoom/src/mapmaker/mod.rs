@@ -1,5 +1,5 @@
 //! Makes maps out of a text that a person can write, and review in a
-//! diff. The README tells how such a text is written. The original has
+//! diff. [`text`] tells how such a text is written. The original has
 //! nothing like it: its maps came from an editor and a node builder that
 //! were not released with it.
 //!

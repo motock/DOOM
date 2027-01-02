@@ -1,5 +1,40 @@
 //! Reads the text of a map. Here it is only taken apart: whether its
-//! sectors fit together is looked at when its lines are made.
+//! sectors fit together is looked at when its lines are made, and whether
+//! there is such a texture, flat or thing when it is put into a WAD.
+//!
+//! One thing is said in a line, in words with spaces between them.
+//! Everything after a `#` is a comment. A point is two numbers with a
+//! comma between them, such as `64,-128`, each from -8192 to 8192.
+//!
+//! ```text
+//! map E1M2                    # the map it takes the place of
+//! sector room                 # a new sector, with a name of its own
+//! sector hall like room       # or one like another but for its areas and tag
+//! floor -8 FLOOR4_8           # height, from -4096 to 4096, and flat
+//! ceiling 120 CEIL3_5         # the same; not below the floor
+//! light 160                   # 0 to 255; 160 unless it is said
+//! special 0                   # 0 to 17; 0 unless it is said
+//! tag up                      # for the specials of lines to find it
+//! wall STARTAN3               # where there is nothing behind
+//! step STEP1                  # where the floor behind is higher; as wall
+//! top STARTAN3                # where the ceiling behind is lower; as wall
+//! area 0,0 0,256 256,256 256,0    # three corners or more
+//! hole 96,96 160,96 160,160 96,160
+//! line 0,0 0,256 texture BROWN1 offset 8,-4 special 97 away block
+//! thing player1 64,64 90      # angle 0, 45 ... 315; 0 (east) unless said
+//! ```
+//!
+//! `map` comes once. Every sector has a floor, a ceiling, a wall and an
+//! area that is not a hole; the lines from `floor` to `hole` are of the
+//! sector above them. A `line` says something of the right side of the
+//! wall from its first point to its second: a `texture` in place of all
+//! three of the sector, an `offset`, a `special` from 1 to 141 with the
+//! tag of the sectors it works on or `-` for none, and `block` for one
+//! that nothing walks through. Names of pictures have at most eight
+//! letters and are read in capitals.
+//!
+//! A map has at most 1000 sectors, 4000 corners, 4000 lines and 1000
+//! things.
 
 use std::str::{FromStr, SplitWhitespace};
 
@@ -290,6 +325,8 @@ impl Source {
                     sector = Some(Unfinished::new(words.line, name, like));
                 }
                 "line" => {
+                    // A wall runs between two corners of an area, and the
+                    // areas have no more walls than corners.
                     if source.lines.len() == MOSTPOINTS {
                         return words.bad(format!("more than {MOSTPOINTS} lines"));
                     }
