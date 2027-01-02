@@ -608,6 +608,9 @@ pub struct Game {
     pub startmenu: bool,
     /// A saved game to load.
     savebuffer: Vec<u8>,
+    /// Why the saved game that was to be loaded was not: whoever shows
+    /// messages takes it.
+    pub load_error: Option<String>,
     /// A game that was saved, with its slot: the file to write.
     pub saved: Option<(i32, Vec<u8>)>,
     /// A picture of the screen is wanted: whoever has the screen takes
@@ -677,6 +680,7 @@ impl Game {
             finale: Finale::new(),
             startmenu: false,
             savebuffer: Vec::new(),
+            load_error: None,
             saved: None,
             screenshot: false,
             input: Input::default(),
@@ -957,7 +961,7 @@ impl Game {
             match self.action {
                 GameAction::LoadLevel => self.do_load_level(wad, pictures)?,
                 GameAction::NewGame => self.do_new_game(wad, pictures)?,
-                GameAction::LoadGame => self.do_load_game(wad, pictures)?,
+                GameAction::LoadGame => self.do_load_game(wad, pictures),
                 GameAction::SaveGame => self.do_save_game(),
                 GameAction::PlayDemo => self.do_play_demo(wad, pictures)?,
                 GameAction::Completed => self.do_completed(wad)?,
@@ -1376,12 +1380,29 @@ impl Game {
         self.action = GameAction::LoadGame;
     }
 
-    /// `G_DoLoadGame`
-    fn do_load_game(&mut self, wad: &Wad, pictures: &impl PictureLookup) -> Result<(), WadError> {
+    /// `G_DoLoadGame`. Where the original ends the program, or goes on
+    /// with what it has read so far, this goes on with the game it had.
+    fn do_load_game(&mut self, wad: &Wad, pictures: &impl PictureLookup) {
         self.action = GameAction::Nothing;
 
         let save = std::mem::take(&mut self.savebuffer);
-        let mut rd = Reader::new(&save, SAVESTRINGSIZE);
+        let mut loaded = self.clone();
+        match loaded.read_saved_game(&save, wad, pictures) {
+            Ok(()) => *self = loaded,
+            Err(err) => self.load_error = Some(err.to_string()),
+        }
+    }
+
+    /// The reading of `G_DoLoadGame`. After an error the game is not
+    /// fit to be played.
+    fn read_saved_game(
+        &mut self,
+        save: &[u8],
+        wad: &Wad,
+        pictures: &impl PictureLookup,
+    ) -> Result<(), WadError> {
+        let bad = |err: String| WadError::BadLump(err);
+        let mut rd = Reader::new(save, SAVESTRINGSIZE);
 
         // skip the description field
         let mut vcheck = [0u8; VERSIONSIZE];
@@ -1394,12 +1415,10 @@ impl Game {
             found[..end] == *version.as_bytes()
         });
         if !same {
-            // bad version
-            return Ok(());
+            return Err(bad("the saved game is of another version".to_string()));
         }
         rd.pos += VERSIONSIZE;
 
-        let bad = |err: String| WadError::BadLump(err);
         let mut byte = || rd.byte().map_err(bad);
         let skill = Skill::from_number(byte()? as i32)
             .ok_or_else(|| bad("the saved game has an unknown skill".to_string()))?;
@@ -1407,6 +1426,9 @@ impl Game {
         let map = byte()? as i32;
         for i in 0..MAXPLAYERS {
             self.playeringame[i] = byte()? != 0;
+        }
+        if !self.playeringame[self.consoleplayer] {
+            return Err(bad("the saved game is without the player".to_string()));
         }
 
         // load a base level

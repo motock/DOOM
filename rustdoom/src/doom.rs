@@ -344,6 +344,11 @@ impl<'a> Doom<'a> {
             }
         }
 
+        if let Some(err) = self.game.load_error.take() {
+            eprintln!("could not load the game: {err}");
+            self.menu.load_failed();
+        }
+
         if let Some((slot, save)) = self.game.saved.take() {
             let name = self.menu.save_dir.join(crate::game::save_game_name(slot));
             if let Err(err) = write_file(&name, &save) {
