@@ -155,3 +155,21 @@ The first command writes the demo and the changed WAD of each scenario
 to /tmp/scenarios/<name>, the second the trace to /tmp/traces/<name>.txt.
 Its first 200 lines go into rustdoom/tests/demos/<name>.txt, and the
 FNV-1a hash of all of it into the test.
+
+
+Parties
+
+rustdoom/tests/party_*.rs do the same for games of several players, whose
+commands come from a few lines that make up numbers
+(rustdoom/tests/common/party.rs). To record them:
+
+  cd rustdoom
+  RUSTDOOM_SCENARIO_OUT=/tmp/parties \
+      cargo test --no-fail-fast --test 'party_*'
+  ../traces/record.sh /tmp/traces /tmp/parties
+  RUSTDOOM_TRACES=/tmp/traces \
+      cargo test --no-fail-fast --test 'party_*' -- --nocapture
+
+The last command compares every tic with the traces in /tmp/traces and
+prints their hashes, one up to every ten seconds and one of all, which go
+into the tests.

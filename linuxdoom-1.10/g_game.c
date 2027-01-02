@@ -623,7 +623,9 @@ boolean G_Responder (event_t* ev)
 //  number table, the number of map objects and a hash over them,
 //  then for each player in the game: x y z angle momx momy momz
 //  health armor kills items secrets, weapon in hand, the four counts
-//  of ammunition, and the weapons owned (bit 0 for the first).
+//  of ammunition, and the weapons owned (bit 0 for the first). In a
+//  network game each player has six more: the four counts of frags,
+//  playerstate, and the cards held (bit 0 for the first).
 // The hash is 32 bit FNV-1a over type, x, y, z, angle, momx, momy,
 //  momz, health, state number, tics, flags and target of each map
 //  object, in thinker order, and then floorheight and ceilingheight
@@ -747,6 +749,15 @@ void G_TraceTic (void)
 	fprintf (tracefile, " %d %d %d %d %d %d", p->readyweapon,
 		 p->ammo[am_clip], p->ammo[am_shell],
 		 p->ammo[am_cell], p->ammo[am_misl], owned);
+
+	if (!netgame)
+	    continue;
+	owned = 0;
+	for (j=0 ; j<NUMCARDS ; j++)
+	    if (p->cards[j])
+		owned |= 1<<j;
+	fprintf (tracefile, " %d %d %d %d %d %d", p->frags[0], p->frags[1],
+		 p->frags[2], p->frags[3], p->playerstate, owned);
     }
 
     fputc ('\n', tracefile);

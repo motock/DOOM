@@ -1,6 +1,7 @@
 //! What the tests that need the shareware data file share.
 #![allow(dead_code)]
 
+pub mod party;
 pub mod saved;
 pub mod scenario;
 pub mod spoil;
