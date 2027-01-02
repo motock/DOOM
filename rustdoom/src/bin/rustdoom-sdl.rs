@@ -3,13 +3,13 @@
 //!
 //!     rustdoom-sdl [-iwad file.wad] [-1|-2|-3|-4] [-fullscreen]
 //!                  [-skill 1-5] [-warp episode map]
-//!                  [-playdemo lump] [-frames count]
+//!                  [-playdemo lump] [-frames count] [-nosound]
 //!
 //! Without `-iwad` the WAD file is looked for in the directory named
 //! by DOOMWADDIR, or else in the current one. The digit options set
 //! how many times the window is larger than the picture (3 to begin
 //! with). `-frames` ends the program after that many frames, for
-//! trying it out.
+//! trying it out. `-nosound` plays no sounds and no music.
 //!
 //! SDL2 is called directly, with the few declarations below, so that
 //! the crate needs no others. Build with `--features sdl2`.
@@ -18,7 +18,12 @@ use std::ffi::{c_char, c_int, c_void, CStr};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::ptr::{null, null_mut};
+use std::sync::{Arc, Mutex};
 
+#[path = "rustdoom-sdl/audio.rs"]
+mod audio;
+
+use audio::AudioDevice;
 use rustdoom::automap::KEY_TAB;
 use rustdoom::doom::Doom;
 use rustdoom::game::{
@@ -28,8 +33,11 @@ use rustdoom::game::{
 use rustdoom::menu::{
     KEY_BACKSPACE, KEY_ENTER, KEY_EQUALS, KEY_ESCAPE, KEY_F1, KEY_F11, KEY_MINUS,
 };
+use rustdoom::music::{MusicPlayer, NullMusic};
 use rustdoom::play::{GameMode, Skill};
 use rustdoom::render::{SCREENHEIGHT, SCREENWIDTH};
+use rustdoom::sounds::mixer::Mixer;
+use rustdoom::sounds::player::SoundPlayer;
 use rustdoom::wad::Wad;
 
 // The declarations of SDL2 that are used, from its headers.
@@ -427,6 +435,7 @@ struct Options {
     warp: Option<(i32, i32)>,
     playdemo: Option<String>,
     frames: Option<u32>,
+    nosound: bool,
 }
 
 fn options() -> Result<Options, String> {
@@ -458,6 +467,7 @@ fn options() -> Result<Options, String> {
                 options.playdemo = Some(args.next().ok_or("-playdemo needs a lump")?);
             }
             "-frames" => options.frames = Some(number(&mut args, "-frames")? as u32),
+            "-nosound" => options.nosound = true,
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -494,6 +504,18 @@ fn game_mode(wad: &Wad) -> GameMode {
     }
 }
 
+/// `I_InitSound` and `S_Init`. Without a device the game goes on in
+/// silence, as the original does.
+fn open_sound(wad: &Wad) -> Result<(SoundPlayer, AudioDevice), String> {
+    let mixer = Mixer::new(wad, audio::OUTPUTRATE).map_err(|err| err.to_string())?;
+    let mixer = Arc::new(Mutex::new(mixer));
+    // Before the music: where only one device can be open, the sounds
+    // have it.
+    let device = AudioDevice::open(mixer.clone())?;
+    let music = MusicPlayer::new(Box::new(NullMusic), 8);
+    Ok((SoundPlayer::new(mixer, 3, music), device))
+}
+
 fn run() -> Result<(), String> {
     let options = options()?;
     let mut wad = Wad::new();
@@ -518,6 +540,14 @@ fn run() -> Result<(), String> {
     }
 
     let mut video = Video::new(options.multiply.unwrap_or(3), options.fullscreen)?;
+    // After the window, so that it is closed before SDL is stopped.
+    let mut sound = if options.nosound {
+        None
+    } else {
+        open_sound(&wad)
+            .inspect_err(|err| eprintln!("rustdoom-sdl: no sound: {err}"))
+            .ok()
+    };
 
     // D_DoomLoop, with TryRunTics for a game on one computer: run the
     // tics that the clock says are due, then draw a frame.
@@ -539,9 +569,19 @@ fn run() -> Result<(), String> {
         for _ in 0..counts.min(35) {
             video.start_tic(&mut doom);
             doom.tick().map_err(|err| err.to_string())?;
+            if let Some((player, _)) = sound.as_mut() {
+                if let Err(err) = player.tick(&doom) {
+                    eprintln!("rustdoom-sdl: {err}");
+                }
+            }
             if doom.quit {
                 return Ok(());
             }
+        }
+
+        // move positional sounds
+        if let Some((player, _)) = sound.as_mut() {
+            player.update(&doom);
         }
 
         // Update display, next frame, with current state.
