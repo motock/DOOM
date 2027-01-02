@@ -33,6 +33,24 @@ pub fn fine_tangent(index: usize) -> Fixed {
     Fixed(FINETANGENT[index])
 }
 
+/// Tangent of any fine angle, as `R_RenderSegLoop` looks it up
+/// (`finetangent[angle]` in `r_segs.c`). Seen from close by and nearly
+/// edge on, or where the angle stored with a seg is not quite that of
+/// its ends, a column of a wall lies a little past a quarter circle
+/// from the wall's middle. The original then reads on past the end of
+/// the table, into the sine table, which comes next in `tables.c`.
+///
+/// Whether it also comes next in memory is up to the compiler. It does
+/// with clang, and with gcc without optimization; gcc -O2 puts them the
+/// other way round.
+#[inline]
+pub fn fine_tangent_past_end(index: usize) -> Fixed {
+    match FINETANGENT.get(index) {
+        Some(&tangent) => Fixed(tangent),
+        None => fine_sine(index - FINETANGENT.len()),
+    }
+}
+
 /// The angle whose tangent is `slope / SLOPERANGE`, for slopes of 0 to
 /// `SLOPERANGE`, that is, angles of 0 to 45 degrees.
 #[inline]
@@ -66,6 +84,14 @@ mod tests {
         assert_eq!(fine_tangent(4095), Fixed(170910304));
         assert_eq!(tan_to_angle(0), Angle(0));
         assert_eq!(tan_to_angle(SLOPERANGE), ANG45);
+    }
+
+    #[test]
+    fn past_the_tangents_lie_the_sines() {
+        assert_eq!(fine_tangent_past_end(0), fine_tangent(0));
+        assert_eq!(fine_tangent_past_end(4095), fine_tangent(4095));
+        assert_eq!(fine_tangent_past_end(4096), fine_sine(0));
+        assert_eq!(fine_tangent_past_end(FINEANGLES - 1), fine_sine(4095));
     }
 
     #[test]

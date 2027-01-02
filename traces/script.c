@@ -11,6 +11,7 @@
 //   -script settings  write the settings to the file named by -out
 //   -script shot    take a picture of the screen at tic 100
 //   -script detail  change the detail and the size of the view
+//   -script turn    turn the player of demo2 half round at its ninth tic
 //   -script spawn   write a trace line for five maps as they are set up
 
 #include <string.h>
@@ -33,6 +34,7 @@ void D_PostEvent (event_t* ev);
 void M_SaveDefaults (void);
 extern char*	defaultfile;
 extern boolean	singletics;
+extern byte*	demobuffer;
 extern gamestate_t wipegamestate;
 
 static void Flow (void)
@@ -203,6 +205,15 @@ void T_FinishUpdate (void)
     fflush (frames);
 }
 
+// The player then comes close to walls that are seen from the side.
+static void Turn (void)
+{
+    if (gametic == 1)
+	demobuffer[13+4*8+2] = 127;
+    if (gametic == 100)
+	I_Error ("turned");
+}
+
 static void Settings (void)
 {
     defaultfile = Out ();
@@ -242,6 +253,8 @@ void T_Ticker (void)
 	Shot ();
     else if (!strcmp (script, "detail"))
 	Detail ();
+    else if (!strcmp (script, "turn"))
+	Turn ();
     else if (!strcmp (script, "spawn"))
 	Spawn ();
     else if (!strcmp (script, "save") && gametic == 1000)

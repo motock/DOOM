@@ -25,7 +25,9 @@ use crate::bbox::{BBox, BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP};
 use crate::fixed::{Fixed, FRACBITS, FRACUNIT};
 use crate::level::{Level, Node, ML_DONTPEGBOTTOM, ML_DONTPEGTOP, ML_MAPPED, NF_SUBSECTOR};
 use crate::rdata::{PictureLookup, Pictures, RenderData};
-use crate::tables::{fine_cosine, fine_sine, fine_tangent, slope_div, tan_to_angle, DBITS};
+use crate::tables::{
+    fine_cosine, fine_sine, fine_tangent, fine_tangent_past_end, slope_div, tan_to_angle, DBITS,
+};
 use crate::wad::{lump_name, Wad, WadError};
 
 pub const SCREENWIDTH: usize = 320;
@@ -1695,8 +1697,9 @@ impl Renderer {
             if self.segtextured {
                 // calculate texture offset
                 let angle = (self.rw_centerangle + self.xtoviewangle[x]).fine();
-                texturecolumn =
-                    (self.rw_offset - fine_tangent(angle).mul(self.rw_distance)).0 >> FRACBITS;
+                texturecolumn = (self.rw_offset
+                    - fine_tangent_past_end(angle).mul(self.rw_distance))
+                .0 >> FRACBITS;
                 // calculate lighting
                 self.dc_colormap = self.wall_light(self.rw_scale);
                 self.dc_x = self.rw_x;
