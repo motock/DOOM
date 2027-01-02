@@ -496,16 +496,6 @@ fn game_mode(wad: &Wad) -> GameMode {
     }
 }
 
-/// The file of the settings (`basedefault`). Without a home directory
-/// they are not kept.
-fn settings_file(options: &Options) -> Option<PathBuf> {
-    options.config.clone().or_else(|| {
-        std::env::var_os("HOME")
-            .filter(|home| !home.is_empty())
-            .map(|home| Path::new(&home).join(".doomrc"))
-    })
-}
-
 /// `M_LoadDefaults`: a file that is not there gives the settings to
 /// begin with. One that can not be read does too, but is then not to be
 /// written over, so that is an error.
@@ -595,7 +585,7 @@ fn run() -> Result<(), String> {
         .map_err(|err| err.to_string())?;
     let mode = game_mode(&wad);
 
-    let file = settings_file(&options);
+    let file = options.settings_file(|name| std::env::var_os(name));
     let mut settings = load_settings(file.as_deref())?;
 
     let mut doom = Doom::new(&wad, mode).map_err(|err| err.to_string())?;

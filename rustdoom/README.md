@@ -198,7 +198,8 @@ begin with), `-fullscreen`, `-skill 1-5`, `-warp episode map` and
 `-playdemo lump`, and
 
 - `-nosound` for no sounds and no music, `-nomusic` for no music
-- `-config file` for another settings file than `~/.doomrc`
+- `-config file` for another settings file than `~/.doomrc`, which on
+  Windows is `.doomrc` in the directory `%USERPROFILE%`
 - `-nomouse` to leave the mouse alone
 - `-devparm` to have F1 write a picture of the screen, `DOOM00.pcx`
 

@@ -1,8 +1,8 @@
 //! The command line of the program. It needs nothing of SDL, so that it
 //! is tested without (`tests/sdl_options.rs`).
 
-use std::ffi::c_int;
-use std::path::PathBuf;
+use std::ffi::{c_int, OsString};
+use std::path::{Path, PathBuf};
 
 use rustdoom::net::udp::DOOMPORT;
 
@@ -16,6 +16,11 @@ pub const NET_OPTIONS: [&str; 7] = [
     "-nomonsters",
     "-respawn",
 ];
+
+/// The variable that names the home directory. Programs on Windows may
+/// be given a `HOME` too, by some shells and not by others, and the
+/// settings should not depend on how the game is started.
+const HOME: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 
 /// What the command line asked for.
 #[derive(Default)]
@@ -145,5 +150,16 @@ impl Options {
             return Err(format!("{option} needs -net"));
         }
         Ok(options)
+    }
+
+    /// The file of the settings (`basedefault`). `variable` looks up a
+    /// variable of the environment. Without a home directory the
+    /// settings are not kept.
+    pub fn settings_file(&self, variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+        self.config.clone().or_else(|| {
+            variable(HOME)
+                .filter(|home| !home.is_empty())
+                .map(|home| Path::new(&home).join(".doomrc"))
+        })
     }
 }

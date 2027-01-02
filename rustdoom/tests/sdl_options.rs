@@ -3,7 +3,8 @@
 #[path = "../src/bin/rustdoom-sdl/options.rs"]
 mod options;
 
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 
 use options::{NetOptions, Options};
 
@@ -39,6 +40,38 @@ fn without_options_nothing_is_asked_for() {
     assert_eq!(options.frames, None);
     assert_eq!(options.iwad, None);
     assert!(!options.nosound);
+}
+
+/// An environment that has both the home of Unix and that of Windows.
+fn homes(name: &str) -> Option<OsString> {
+    match name {
+        "HOME" => Some("unix".into()),
+        "USERPROFILE" => Some("windows".into()),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_settings_are_in_the_home_directory_of_the_system() {
+    let home = if cfg!(windows) { "windows" } else { "unix" };
+    assert_eq!(
+        parse("").unwrap().settings_file(homes),
+        Some(Path::new(home).join(".doomrc"))
+    );
+}
+
+#[test]
+fn the_settings_file_that_is_named_is_taken() {
+    let options = parse("-config c").unwrap();
+    assert_eq!(options.settings_file(homes), Some(PathBuf::from("c")));
+    assert_eq!(options.settings_file(|_| None), Some(PathBuf::from("c")));
+}
+
+#[test]
+fn without_a_home_directory_there_is_no_settings_file() {
+    let options = parse("").unwrap();
+    assert_eq!(options.settings_file(|_| None), None);
+    assert_eq!(options.settings_file(|_| Some(OsString::new())), None);
 }
 
 #[test]
