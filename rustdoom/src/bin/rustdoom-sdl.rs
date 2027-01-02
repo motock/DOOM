@@ -3,16 +3,18 @@
 //!
 //!     rustdoom-sdl [-iwad file.wad] [-1|-2|-3|-4] [-fullscreen]
 //!                  [-skill 1-5] [-warp episode map]
-//!                  [-playdemo lump] [-frames count] [-nosound]
+//!                  [-playdemo lump] [-frames count] [-nosound] [-nomusic]
 //!
 //! Without `-iwad` the WAD file is looked for in the directory named
 //! by DOOMWADDIR, or else in the current one. The digit options set
 //! how many times the window is larger than the picture (3 to begin
 //! with). `-frames` ends the program after that many frames, for
-//! trying it out. `-nosound` plays no sounds and no music.
+//! trying it out. `-nosound` plays no sounds and no music,
+//! `-nomusic` no music.
 //!
 //! SDL2 is called directly, with the few declarations below, so that
-//! the crate needs no others. Build with `--features sdl2`.
+//! the crate needs no others. Build with `--features sdl2`, or with
+//! `--features sdl2-mixer` to have music, which needs SDL2_mixer too.
 
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::path::{Path, PathBuf};
@@ -22,6 +24,9 @@ use std::sync::{Arc, Mutex};
 
 #[path = "rustdoom-sdl/audio.rs"]
 mod audio;
+#[cfg(feature = "sdl2-mixer")]
+#[path = "rustdoom-sdl/sdl_mixer.rs"]
+mod sdl_mixer;
 
 use audio::AudioDevice;
 use rustdoom::automap::KEY_TAB;
@@ -33,7 +38,7 @@ use rustdoom::game::{
 use rustdoom::menu::{
     KEY_BACKSPACE, KEY_ENTER, KEY_EQUALS, KEY_ESCAPE, KEY_F1, KEY_F11, KEY_MINUS,
 };
-use rustdoom::music::{MusicPlayer, NullMusic};
+use rustdoom::music::{MusicBackend, MusicPlayer, NullMusic};
 use rustdoom::play::{GameMode, Skill};
 use rustdoom::render::{SCREENHEIGHT, SCREENWIDTH};
 use rustdoom::sounds::mixer::Mixer;
@@ -436,6 +441,7 @@ struct Options {
     playdemo: Option<String>,
     frames: Option<u32>,
     nosound: bool,
+    nomusic: bool,
 }
 
 fn options() -> Result<Options, String> {
@@ -468,6 +474,7 @@ fn options() -> Result<Options, String> {
             }
             "-frames" => options.frames = Some(number(&mut args, "-frames")? as u32),
             "-nosound" => options.nosound = true,
+            "-nomusic" => options.nomusic = true,
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -504,15 +511,29 @@ fn game_mode(wad: &Wad) -> GameMode {
     }
 }
 
+/// What plays the music: the one place that knows which backends there
+/// are. Music that can not be played leaves the sounds as they are.
+fn open_music(options: &Options) -> Box<dyn MusicBackend> {
+    if options.nomusic {
+        return Box::new(NullMusic);
+    }
+    #[cfg(feature = "sdl2-mixer")]
+    match sdl_mixer::SdlMixer::open() {
+        Ok(mixer) => return Box::new(mixer),
+        Err(err) => eprintln!("rustdoom-sdl: no music: {err}"),
+    }
+    Box::new(NullMusic)
+}
+
 /// `I_InitSound` and `S_Init`. Without a device the game goes on in
 /// silence, as the original does.
-fn open_sound(wad: &Wad) -> Result<(SoundPlayer, AudioDevice), String> {
+fn open_sound(wad: &Wad, options: &Options) -> Result<(SoundPlayer, AudioDevice), String> {
     let mixer = Mixer::new(wad, audio::OUTPUTRATE).map_err(|err| err.to_string())?;
     let mixer = Arc::new(Mutex::new(mixer));
     // Before the music: where only one device can be open, the sounds
     // have it.
     let device = AudioDevice::open(mixer.clone())?;
-    let music = MusicPlayer::new(Box::new(NullMusic), 8);
+    let music = MusicPlayer::new(open_music(options), 8);
     Ok((SoundPlayer::new(mixer, 3, music), device))
 }
 
@@ -544,7 +565,7 @@ fn run() -> Result<(), String> {
     let mut sound = if options.nosound {
         None
     } else {
-        open_sound(&wad)
+        open_sound(&wad, &options)
             .inspect_err(|err| eprintln!("rustdoom-sdl: no sound: {err}"))
             .ok()
     };

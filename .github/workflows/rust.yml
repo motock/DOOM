@@ -25,3 +25,5 @@ jobs:
       - run: cargo clippy --all-targets
       - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
       - run: cargo build --features sdl2 --bin rustdoom-sdl
+      # Checking does not link, so SDL2_mixer need not be there.
+      - run: cargo check --features sdl2-mixer --bin rustdoom-sdl
