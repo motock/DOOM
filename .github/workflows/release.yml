@@ -1,0 +1,141 @@
+name: release
+
+# A tag such as v0.1.0 makes a draft release with a zip file for each
+# system, to be looked over and published on GitHub. Started by hand, or
+# by a pull request that changes how the programs are built, it makes
+# the same files and leaves them with the run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - rustdoom/Cargo.toml
+      - rustdoom/build.rs
+      - rustdoom/build/**
+      - rustdoom/release/**
+
+permissions:
+  contents: read
+
+jobs:
+  programs:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest that will last: the program needs a system that
+          # is not older than the one it was built on.
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+          - platform: macos-arm64
+            runner: macos-latest
+          # With the C runtime in it, which not every Windows has.
+          - platform: windows-x86_64
+            runner: windows-latest
+            exe: .exe
+            sdl2: target/sdl2
+            rustflags: -C target-feature=+crt-static
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: rustdoom
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Installs what rust-toolchain.toml names.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libsdl2-mixer-dev
+      - if: runner.os == 'macOS'
+        run: brew install sdl2 sdl2_mixer
+      - if: runner.os == 'Windows'
+        run: release/sdl2-windows.sh "$SDL2_LIB_DIR"
+        env:
+          SDL2_LIB_DIR: ${{ matrix.sdl2 }}
+      - run: cargo build --release --locked --features sdl2-mixer
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
+          SDL2_LIB_DIR: ${{ matrix.sdl2 }}
+          SDL2_MIXER_LIB_DIR: ${{ matrix.sdl2 }}
+      # The notices of the standard library linked into the programs,
+      # from the toolchain that built them.
+      - run: |
+          mkdir target/programs
+          cp "target/release/rustdoom$EXE" "target/release/rustdoom-sdl$EXE" target/programs/
+          cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" target/programs/LICENSE-Rust.html
+          if [ -n "$SDL2" ]; then
+            cp "$SDL2"/*.dll "$SDL2"/LICENSE-* target/programs/
+          fi
+        env:
+          EXE: ${{ matrix.exe }}
+          SDL2: ${{ matrix.sdl2 }}
+      # What was built plays a demo as the C game does, and opens its
+      # window, here without a screen and a sound card.
+      - run: |
+          gunzip -c ../traces/doom1-demo1.txt.gz > target/demo1.txt
+          "target/programs/rustdoom$EXE" trace ../linuxdoom-1.10/doom1.wad DEMO1 | cmp - target/demo1.txt
+          "target/programs/rustdoom-sdl$EXE" -iwad ../linuxdoom-1.10/doom1.wad -playdemo DEMO1 -frames 100
+        timeout-minutes: 5
+        env:
+          EXE: ${{ matrix.exe }}
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs-${{ matrix.platform }}
+          path: rustdoom/target/programs
+          if-no-files-found: error
+          retention-days: 1
+
+  zips:
+    needs: programs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: rustdoom
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: github.ref_type == 'tag'
+        run: release/pack.py version "$GITHUB_REF_NAME"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: programs-*
+          path: rustdoom/target
+      - run: |
+          cd target
+          ../release/pack.py zip linux-x86_64 programs-linux-x86_64 zips
+          ../release/pack.py zip macos-arm64 programs-macos-arm64 zips
+          ../release/pack.py zip windows-x86_64 programs-windows-x86_64 zips programs-windows-x86_64
+          cd zips
+          sha256sum -- *.zip | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zips
+          path: rustdoom/target/zips
+          if-no-files-found: error
+          retention-days: 14
+
+  # Runs nothing of the repository, since it alone may write to it.
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: zips
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zips
+          path: zips
+      - run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "rustdoom ${GITHUB_REF_NAME#v}" --notes "$NOTES" zips/*.zip zips/SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: |
+            The README in each zip file says how to install and play it. No WAD file is included, and the programs are not signed.

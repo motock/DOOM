@@ -160,6 +160,46 @@ The shareware game is complete. Still to come: the monsters of DOOM II,
 its other maps and those of the registered game checked against the C
 game, add-on WADs, and network games over the internet.
 
+## Installing a release
+
+The [releases](https://github.com/motock/DOOM/releases) have a zip file
+for each system, with `rustdoom-sdl`, the game, and `rustdoom`, a small
+tool (both are described below), and a file `SHA256SUMS`:
+
+- `rustdoom-<version>-windows-x86_64.zip` for Windows 11. SDL2 and
+  SDL2_mixer are in it, and have to stay beside the program.
+- `rustdoom-<version>-macos-arm64.zip` for Macs with Apple silicon. SDL2
+  comes from [Homebrew](https://brew.sh): `brew install sdl2 sdl2_mixer`.
+- `rustdoom-<version>-linux-x86_64.zip` for Ubuntu 24.04, Debian 13 and
+  newer ones: `sudo apt install libsdl2-2.0-0 libsdl2-mixer-2.0-0`
+
+On an Intel Mac, build it as told below.
+
+There is no WAD file in them. Put the `doom1.wad` of the shareware game,
+or the one of a game you own, into the directory of the program, and
+start it there in a terminal:
+
+    ./rustdoom-sdl
+
+On Windows that is `.\rustdoom-sdl`, or a double click. A WAD file in
+another place is named with `-iwad`, as in `-iwad ~/games/doom1.wad`.
+
+The programs are not signed, so the system warns of them when they came
+through a browser:
+
+- On a Mac it says that Apple could not verify the program, and does not
+  start it. This takes the mark of the download away, and is needed once:
+  `xattr -d com.apple.quarantine rustdoom rustdoom-sdl`. Or press "Open
+  Anyway" in the system settings, under "Privacy & Security".
+- Windows may say that it protected your PC. "More info" has a button
+  "Run anyway".
+
+The source of each release is beside its zip files. It is under the GPL,
+version 2 or later (`LICENSE.txt`). The notices of the Rust standard
+library, which is a part of the programs, are in each zip file
+(`LICENSE-Rust.html`); SDL2 and SDL2_mixer have licences of their own,
+which are in the zip file for Windows.
+
 ## Building and testing
 
     cargo build
@@ -262,8 +302,9 @@ or `libsdl2-mixer-dev` on Debian) and another feature:
 
     cargo run --release --features sdl2-mixer --bin rustdoom-sdl -- -iwad doom1.wad
 
-Without it the game has its sounds and no music. On Linux SDL2_mixer
-needs a soundfont; see `../linuxdoom-1.10/README.sdl`.
+Without it the game has its sounds and no music. On Linux, and on a Mac
+with the SDL2_mixer of Homebrew, `SDL_SOUNDFONTS` has to name a soundfont
+(a `.sf2` file); see `../linuxdoom-1.10/README.sdl`.
 
 ### Building on Windows
 

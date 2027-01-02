@@ -101,6 +101,11 @@ class Pack(unittest.TestCase):
         with self.assertRaises(ValueError):
             pack.pack("windows-x86_64", self.dir, self.dir / "out")
 
+    def test_the_readme_names_the_zip_of_every_platform(self):
+        readme = pack.DOCUMENTS["README.md"].read_text(encoding="utf-8")
+        for platform in pack.PLATFORMS:
+            self.assertIn(f"`rustdoom-<version>-{platform}.zip`", readme)
+
     def test_a_tag_is_for_the_version_in_the_manifest(self):
         self.assertEqual(pack.version(f"v{pack.version()}"), pack.version())
         for wrong in ["v999.0.0", pack.version(), "", "v"]:
