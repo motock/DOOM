@@ -10,6 +10,7 @@
 //! - `defs`: the tables of the menus
 //! - `draw`: the drawing
 //! - `actions`: what the items do
+//! - `field`: a line that is typed
 
 use crate::game::{Event, Game, KEY_DOWNARROW, KEY_LEFTARROW, KEY_RIGHTARROW, KEY_UPARROW};
 use crate::info::*;
@@ -19,10 +20,12 @@ use std::path::PathBuf;
 mod actions;
 mod defs;
 mod draw;
+mod field;
 
 use defs::{defs, MenuDef, MenuItem, Routine, LOAD_END, QUITDOOM, READTHIS, SFX_VOL};
 use draw::FontWidths;
 pub use draw::{string_height, string_width, write_text};
+use field::{type_key, Typed};
 
 /// The words, which the build takes from the C game's `d_englsh.h`
 /// and `dstrings.c`.
@@ -396,44 +399,19 @@ impl Menu {
 
         // Save Game string input
         if self.save_string_enter {
-            match ch {
-                KEY_BACKSPACE => {
-                    self.savegamestrings[self.save_slot].pop();
-                }
-                KEY_ESCAPE => {
+            let string = &mut self.savegamestrings[self.save_slot];
+            let pixels = (SAVESTRINGSIZE as i32 - 2) * 8;
+            let widths = self.font_widths.as_ref();
+            match type_key(string, ch, SAVESTRINGSIZE - 1, pixels, widths) {
+                Typed::On => {}
+                Typed::Dropped => {
                     self.save_string_enter = false;
                     self.savegamestrings[self.save_slot] = self.save_old_string.clone();
                 }
-                KEY_ENTER => {
+                Typed::Done => {
                     self.save_string_enter = false;
                     if !self.savegamestrings[self.save_slot].is_empty() {
                         self.do_save(game, self.save_slot);
-                    }
-                }
-                _ => {
-                    let ch = if ch < 128 {
-                        (ch as u8).to_ascii_uppercase() as i32
-                    } else {
-                        ch as i32
-                    };
-                    let known = (0..HU_FONTSIZE).contains(&(ch - HU_FONTSTART));
-                    if (ch == 32 || known) && (32..=127).contains(&ch) {
-                        // The width is what the letters known so far
-                        // take up. Without the pictures of the font
-                        // there is no telling, and eight to a letter
-                        // is taken, which is the most there is.
-                        let string = &mut self.savegamestrings[self.save_slot];
-                        let width = self
-                            .font_widths
-                            .as_ref()
-                            .map_or(string.len() as i32 * 8, |widths| {
-                                string.bytes().map(|c| widths.width(c)).sum()
-                            });
-                        if string.len() < SAVESTRINGSIZE - 1
-                            && width < (SAVESTRINGSIZE as i32 - 2) * 8
-                        {
-                            string.push(ch as u8 as char);
-                        }
                     }
                 }
             }
