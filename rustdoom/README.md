@@ -154,7 +154,8 @@ Two to four players can play together over a network, as a team or
 against each other. The packets are those of the C game, so that both
 can be in one game, and the tests play against it. As in the original,
 each computer waits for the commands of all the others before it runs a
-tic.
+tic. Players of this game can also find each other in the menu, which
+the C game does not have.
 
 The shareware game is complete. Still to come: the monsters of DOOM II,
 its other maps and those of the registered game checked against the C
@@ -223,6 +224,12 @@ computer, for half a minute. The C game is built for it first:
     DOOM_C_GAME=/tmp/cgame/doom \
         cargo test --test net_interop -- --ignored --test-threads 1
 
+`tests/lobby_find.rs` has a test that asks the whole local network for
+games, as the menu does. It is not run with the others, since a firewall
+may drop the question:
+
+    cargo test --test lobby_find -- --ignored
+
 ## Playing
 
 The game runs in a window through SDL2, which must be installed with
@@ -249,6 +256,58 @@ menu. W, A, S, D and E work next to them. All but those of the menu and
 the map can be changed in the settings file. The settings are written
 when the game is left. Saved games and screen shots go into the current
 directory.
+
+### With others, from the menu
+
+"Multiplayer" in the main menu is for games between two to four players
+of this program on a local network, all with the same version and the
+same WAD file. The C game can not join them, nor host for this menu;
+with it, use `-net` (see the next section).
+
+One player hosts: "Host a game" has the kind of game, the number of
+players, the skill, the map and the UDP port, and "Start" waits for the
+others. The game begins by itself when that many are there. The others
+choose "Join a game". It lists the games on the local network, and the
+line "Address" takes the address of a host that is not listed, as in
+`192.168.0.7`, or `192.168.0.7:5030` for another port than 5029. The menu
+knows no Shift key, so `;`, `/` and Space give the `:` there. Escape stops
+the waiting.
+
+The address of a computer is what `ipconfig` says on Windows,
+`ipconfig getifaddr en0` on a Mac, and `hostname -I` on Linux.
+
+"End Game" in the menu (F7) leaves the game and goes back to the title.
+The others go on, and the last one left is back at the title as well.
+What goes wrong, such as a port that is taken or a host who does not
+answer, is told in the menu.
+
+Your name and the last address are kept in `~/.doomrc-net`, beside the
+settings file, because the C game would throw them out of `~/.doomrc`.
+With `-config file` it is that file with `-net` behind its name.
+
+If nobody can join, look at these:
+
+- The firewall of the host has to let the program take packets, and that
+  of a player too who wants to see the list. macOS and Windows may ask,
+  the first time, or drop the packets without a word.
+- The host listens on UDP port 5029, or the one chosen, and on UDP port
+  5028 for those who look for games. If another program has 5028, such
+  as a second game on the same computer, the game is not listed, and is
+  joined by its address.
+- The list asks the whole network the computer is in, with a broadcast.
+  Some wireless networks do not carry those, or keep their computers
+  apart.
+- All have to reach each other, not only the host. Over the internet,
+  or through a router between them, this does not work.
+
+No port is open before you host a game or open "Join a game", and all are
+closed when you leave these menus or the game. While a host waits, he
+answers anyone on the network who asks, with his name, the game and how
+many are there. There is no password, nothing is encrypted, and anyone
+who can reach the host can join or keep others from joining. The names
+and packets of others are checked before they are used. What is said
+below about the packets of a game that runs holds here too. Play on a
+network you trust, and do not open the ports to the internet.
 
 ### With others
 
