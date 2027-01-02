@@ -973,7 +973,26 @@ impl World {
             Action::KeenDie => self.a_keen_die(mobj),
             Action::BFGSpray => self.a_bfg_spray(mobj),
             Action::BrainDie => self.exit_level(Exit::Normal),
-            _ => self.unported("a DOOM II monster's action"),
+            Action::BrainAwake
+            | Action::BrainExplode
+            | Action::BrainScream
+            | Action::BrainSpit
+            | Action::FatAttack1
+            | Action::FatAttack2
+            | Action::FatAttack3
+            | Action::FatRaise
+            | Action::Fire
+            | Action::FireCrackle
+            | Action::SkelMissile
+            | Action::SpawnFly
+            | Action::SpawnSound
+            | Action::StartFire
+            | Action::Tracer
+            | Action::VileAttack
+            | Action::VileChase
+            | Action::VileStart
+            | Action::VileTarget => self.unported("a DOOM II monster's action"),
+            other => panic!("not a thing's action: {other:?}"),
         }
     }
 }
