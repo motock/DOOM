@@ -139,6 +139,10 @@ const THINTRIANGLE_GUY: [MLine; 3] = {
 
 /// The map. One is kept for the whole run of the program: how far it
 /// is zoomed, the grid and the marks stay from one look to the next.
+///
+/// Places and sizes on the level wrap around when they get too big, as
+/// they do in the original. Some do on a level more than 32767 units
+/// wide.
 #[derive(Clone, Debug)]
 pub struct Automap {
     /// 0, 1 (all lines shown) or 2 (things too).
@@ -296,14 +300,14 @@ impl Automap {
 
     /// `AM_activateNewScale`
     fn activate_new_scale(&mut self) {
-        self.m_x += self.m_w / 2;
-        self.m_y += self.m_h / 2;
+        self.m_x = self.m_x.wrapping_add(self.m_w / 2);
+        self.m_y = self.m_y.wrapping_add(self.m_h / 2);
         self.m_w = self.ftom(self.f_w);
         self.m_h = self.ftom(self.f_h);
-        self.m_x -= self.m_w / 2;
-        self.m_y -= self.m_h / 2;
-        self.m_x2 = self.m_x + self.m_w;
-        self.m_y2 = self.m_y + self.m_h;
+        self.m_x = self.m_x.wrapping_sub(self.m_w / 2);
+        self.m_y = self.m_y.wrapping_sub(self.m_h / 2);
+        self.m_x2 = self.m_x.wrapping_add(self.m_w);
+        self.m_y2 = self.m_y.wrapping_add(self.m_h);
     }
 
     /// `AM_saveScaleAndLoc`
@@ -330,11 +334,11 @@ impl Automap {
             self.m_y = self.old_m_y;
         } else {
             let (x, y, _) = self.player_at(world);
-            self.m_x = x - self.m_w / 2;
-            self.m_y = y - self.m_h / 2;
+            self.m_x = x.wrapping_sub(self.m_w / 2);
+            self.m_y = y.wrapping_sub(self.m_h / 2);
         }
-        self.m_x2 = self.m_x + self.m_w;
-        self.m_y2 = self.m_y + self.m_h;
+        self.m_x2 = self.m_x.wrapping_add(self.m_w);
+        self.m_y2 = self.m_y.wrapping_add(self.m_h);
 
         // Change the scaling multipliers
         self.scale_mtof = fixed_div(self.f_w << FRACBITS, self.m_w);
@@ -343,7 +347,10 @@ impl Automap {
 
     /// `AM_addMark`: adds a marker at the current location
     fn add_mark(&mut self) {
-        self.markpoints[self.markpointnum] = (self.m_x + self.m_w / 2, self.m_y + self.m_h / 2);
+        self.markpoints[self.markpointnum] = (
+            self.m_x.wrapping_add(self.m_w / 2),
+            self.m_y.wrapping_add(self.m_h / 2),
+        );
         self.markpointnum = (self.markpointnum + 1) % AM_NUMMARKPOINTS;
     }
 
@@ -386,23 +393,23 @@ impl Automap {
             self.f_oldloc.0 = MAXINT;
         }
 
-        self.m_x += self.m_paninc.0;
-        self.m_y += self.m_paninc.1;
+        self.m_x = self.m_x.wrapping_add(self.m_paninc.0);
+        self.m_y = self.m_y.wrapping_add(self.m_paninc.1);
 
-        if self.m_x + self.m_w / 2 > self.max_x {
-            self.m_x = self.max_x - self.m_w / 2;
-        } else if self.m_x + self.m_w / 2 < self.min_x {
-            self.m_x = self.min_x - self.m_w / 2;
+        if self.m_x.wrapping_add(self.m_w / 2) > self.max_x {
+            self.m_x = self.max_x.wrapping_sub(self.m_w / 2);
+        } else if self.m_x.wrapping_add(self.m_w / 2) < self.min_x {
+            self.m_x = self.min_x.wrapping_sub(self.m_w / 2);
         }
 
-        if self.m_y + self.m_h / 2 > self.max_y {
-            self.m_y = self.max_y - self.m_h / 2;
-        } else if self.m_y + self.m_h / 2 < self.min_y {
-            self.m_y = self.min_y - self.m_h / 2;
+        if self.m_y.wrapping_add(self.m_h / 2) > self.max_y {
+            self.m_y = self.max_y.wrapping_sub(self.m_h / 2);
+        } else if self.m_y.wrapping_add(self.m_h / 2) < self.min_y {
+            self.m_y = self.min_y.wrapping_sub(self.m_h / 2);
         }
 
-        self.m_x2 = self.m_x + self.m_w;
-        self.m_y2 = self.m_y + self.m_h;
+        self.m_x2 = self.m_x.wrapping_add(self.m_w);
+        self.m_y2 = self.m_y.wrapping_add(self.m_h);
     }
 
     /// `AM_initVariables`
@@ -431,8 +438,8 @@ impl Automap {
         self.plr = pnum;
         let world = game.world.as_ref().expect("a level is being played");
         let (x, y, _) = self.player_at(world);
-        self.m_x = x - self.m_w / 2;
-        self.m_y = y - self.m_h / 2;
+        self.m_x = x.wrapping_sub(self.m_w / 2);
+        self.m_y = y.wrapping_sub(self.m_h / 2);
         self.change_window_loc();
 
         // for saving & restoring
@@ -534,7 +541,7 @@ impl Automap {
                 KEY_LEFTARROW => {
                     // pan left
                     if !self.followplayer {
-                        self.m_paninc.0 = -self.ftom(F_PANINC);
+                        self.m_paninc.0 = self.ftom(F_PANINC).wrapping_neg();
                     } else {
                         rc = false;
                     }
@@ -550,7 +557,7 @@ impl Automap {
                 KEY_DOWNARROW => {
                     // pan down
                     if !self.followplayer {
-                        self.m_paninc.1 = -self.ftom(F_PANINC);
+                        self.m_paninc.1 = self.ftom(F_PANINC).wrapping_neg();
                     } else {
                         rc = false;
                     }
@@ -676,10 +683,10 @@ impl Automap {
     fn do_follow_player(&mut self, world: &World) {
         let (x, y, _) = self.player_at(world);
         if self.f_oldloc != (x, y) {
-            self.m_x = self.ftom(self.mtof(x)) - self.m_w / 2;
-            self.m_y = self.ftom(self.mtof(y)) - self.m_h / 2;
-            self.m_x2 = self.m_x + self.m_w;
-            self.m_y2 = self.m_y + self.m_h;
+            self.m_x = self.ftom(self.mtof(x)).wrapping_sub(self.m_w / 2);
+            self.m_y = self.ftom(self.mtof(y)).wrapping_sub(self.m_h / 2);
+            self.m_x2 = self.m_x.wrapping_add(self.m_w);
+            self.m_y2 = self.m_y.wrapping_add(self.m_h);
             self.f_oldloc = (x, y);
         }
     }
@@ -787,6 +794,12 @@ impl Automap {
             return None;
         }
 
+        // How far along the one axis the line is cut, when it is cut
+        // this far along the other. With the longest lines the original
+        // overflows here; then it may never be done with cutting.
+        let part =
+            |length: i32, cut: i32, whole: i32| (length as i64 * cut as i64 / whole as i64) as i32;
+
         while outcode1 | outcode2 != 0 {
             // may be partially inside box
             // find an outside point
@@ -797,22 +810,22 @@ impl Automap {
             if outside & TOP != 0 {
                 let dy = fl.a.1 - fl.b.1;
                 let dx = fl.b.0 - fl.a.0;
-                tmp.0 = fl.a.0 + dx.wrapping_mul(fl.a.1) / dy;
+                tmp.0 = fl.a.0 + part(dx, fl.a.1, dy);
                 tmp.1 = 0;
             } else if outside & BOTTOM != 0 {
                 let dy = fl.a.1 - fl.b.1;
                 let dx = fl.b.0 - fl.a.0;
-                tmp.0 = fl.a.0 + dx.wrapping_mul(fl.a.1 - f_h) / dy;
+                tmp.0 = fl.a.0 + part(dx, fl.a.1 - f_h, dy);
                 tmp.1 = f_h - 1;
             } else if outside & RIGHT != 0 {
                 let dy = fl.b.1 - fl.a.1;
                 let dx = fl.b.0 - fl.a.0;
-                tmp.1 = fl.a.1 + dy.wrapping_mul(f_w - 1 - fl.a.0) / dx;
+                tmp.1 = fl.a.1 + part(dy, f_w - 1 - fl.a.0, dx);
                 tmp.0 = f_w - 1;
             } else if outside & LEFT != 0 {
                 let dy = fl.b.1 - fl.a.1;
                 let dx = fl.b.0 - fl.a.0;
-                tmp.1 = fl.a.1 + dy.wrapping_mul(-fl.a.0) / dx;
+                tmp.1 = fl.a.1 + part(dy, -fl.a.0, dx);
                 tmp.0 = 0;
             }
 
@@ -900,38 +913,39 @@ impl Automap {
         }
     }
 
+    /// The places of the grid's lines along one axis: every block's
+    /// edge from `low` to `low + size`. At the far end of the numbers
+    /// this stops, where the original goes round and never ends.
+    fn gridlines(low: i32, size: i32, origin: i32) -> impl Iterator<Item = i32> {
+        let unit = MAPBLOCKUNITS << FRACBITS;
+
+        // Figure out start of gridlines
+        let mut start = low;
+        let past = start.wrapping_sub(origin) % unit;
+        if past != 0 {
+            start = start.wrapping_add(unit - past);
+        }
+        let end = low.wrapping_add(size);
+
+        std::iter::successors(Some(start), move |at| at.checked_add(unit))
+            .take_while(move |&at| at < end)
+    }
+
     /// `AM_drawGrid`: draws flat (floor/ceiling tile) aligned grid
     /// lines.
     fn draw_grid(&self, world: &World, fb: &mut [u8], color: i32) {
-        let unit = MAPBLOCKUNITS << FRACBITS;
         let blockmap = &world.level.blockmap;
 
-        // Figure out start of vertical gridlines
-        let mut start = self.m_x;
-        if start.wrapping_sub(blockmap.orgx.0) % unit != 0 {
-            start += unit - (start.wrapping_sub(blockmap.orgx.0) % unit);
-        }
-        let end = self.m_x + self.m_w;
-
         // draw vertical gridlines
-        let mut x = start;
-        while x < end {
-            self.draw_mline(fb, &[[x, self.m_y], [x, self.m_y + self.m_h]], color);
-            x += unit;
+        let (low, high) = (self.m_y, self.m_y.wrapping_add(self.m_h));
+        for x in Self::gridlines(self.m_x, self.m_w, blockmap.orgx.0) {
+            self.draw_mline(fb, &[[x, low], [x, high]], color);
         }
-
-        // Figure out start of horizontal gridlines
-        let mut start = self.m_y;
-        if start.wrapping_sub(blockmap.orgy.0) % unit != 0 {
-            start += unit - (start.wrapping_sub(blockmap.orgy.0) % unit);
-        }
-        let end = self.m_y + self.m_h;
 
         // draw horizontal gridlines
-        let mut y = start;
-        while y < end {
-            self.draw_mline(fb, &[[self.m_x, y], [self.m_x + self.m_w, y]], color);
-            y += unit;
+        let (low, high) = (self.m_x, self.m_x.wrapping_add(self.m_w));
+        for y in Self::gridlines(self.m_y, self.m_h, blockmap.orgy.0) {
+            self.draw_mline(fb, &[[low, y], [high, y]], color);
         }
     }
 
@@ -1184,5 +1198,41 @@ mod tests {
         assert!(map.markpoints.iter().all(|mark| mark.0 != -1));
         map.clear_marks();
         assert!(map.markpoints.iter().all(|mark| mark.0 == -1));
+    }
+
+    #[test]
+    fn the_grid_has_a_line_at_each_block() {
+        let unit = 128 * FRACUNIT;
+        let lines =
+            |low, size, origin| -> Vec<i32> { Automap::gridlines(low, size, origin).collect() };
+        assert_eq!(lines(0, 2 * unit, 0), [0, unit]);
+        assert_eq!(lines(1, 2 * unit, 0), [unit, 2 * unit]);
+        // Left of the blocks the first line is left out, as in the
+        // original.
+        assert_eq!(lines(0, 2 * unit, 5 * FRACUNIT), [unit + 5 * FRACUNIT]);
+        assert_eq!(lines(0, 0, 0), []);
+    }
+
+    #[test]
+    fn the_grid_ends_where_the_numbers_do() {
+        let unit = 128 * FRACUNIT;
+        let low = MAXINT - 2 * unit;
+        let lines: Vec<i32> = Automap::gridlines(low, 2 * unit, low).collect();
+        assert_eq!(lines, [low, low + unit]);
+    }
+
+    #[test]
+    fn a_line_of_any_length_is_cut() {
+        // As long as lines can be on the screen's scale.
+        let map = map(FRACUNIT);
+        let ends = [i32::MIN, -FRACUNIT, 0, 100 * FRACUNIT, MAXINT];
+        for a in ends.map(|x| ends.map(|y| [x, y])).concat() {
+            for b in ends.map(|x| ends.map(|y| [x, y])).concat() {
+                if let Some(fl) = map.clip_mline(&[a, b]) {
+                    let inside = |(x, y)| (0..320).contains(&x) && (0..168).contains(&y);
+                    assert!(inside(fl.a) && inside(fl.b), "{a:?} {b:?}");
+                }
+            }
+        }
     }
 }
