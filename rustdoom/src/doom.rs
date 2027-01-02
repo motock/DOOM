@@ -6,10 +6,12 @@
 //! What is left to the program around it is small: hand over the keys
 //! and the mouse, call [`Doom::tick`] 35 times a second and
 //! [`Doom::display`] after it, and show [`Doom::screen`] in the
-//! colours of [`Doom::colors`].
+//! colours of [`Doom::colors`]. With [`Doom::display_at`] it can draw
+//! more frames than there are tics.
 
 use std::collections::VecDeque;
 
+use crate::fixed::Fixed;
 use crate::game::{Controls, Event, Game, GameAction, GameState};
 use crate::hud::View;
 use crate::menu::{process_event, Menu, Request};
@@ -24,6 +26,10 @@ use crate::video::pcx::pcx_file;
 use crate::video::{draw_patch, Patch, GAMMATABLE};
 use crate::wad::{Wad, WadError};
 use crate::wipe::Melt;
+
+mod between;
+
+use between::Motion;
 
 const SBARHEIGHT: usize = 32;
 
@@ -77,6 +83,8 @@ pub struct Doom<'a> {
     pub wipegamestate: Option<GameState>,
     /// A melt under way: see [`Doom::wipe`].
     melt: Option<Melt>,
+    /// What was before the last tic, for the frames after it.
+    motion: Motion,
 }
 
 impl<'a> Doom<'a> {
@@ -110,6 +118,7 @@ impl<'a> Doom<'a> {
             setsizeneeded: true,
             wipegamestate: Some(GameState::DemoScreen),
             melt: None,
+            motion: Motion::default(),
         };
         doom.set_palette(0)?;
         doom.start_title();
@@ -249,6 +258,7 @@ impl<'a> Doom<'a> {
         // These were for the old one.
         self.events.clear();
         self.menu.clear_menus();
+        self.motion.forget();
     }
 
     /// Plays a demo lump in place of the title, as `-playdemo` does:
@@ -429,7 +439,9 @@ impl<'a> Doom<'a> {
             wad: self.wad,
             data: &self.data,
         };
+        self.motion.note(&self.game);
         self.game.ticker(self.wad, &pictures, cmds)?;
+        self.motion.ran(&self.game);
 
         // The animated pictures of walls and floors, which the level's
         // tic sets from the time it started with.
@@ -532,6 +544,11 @@ impl<'a> Doom<'a> {
     /// `D_Display`: draw current display, possibly wiping it from the
     /// previous.
     pub fn display(&mut self) -> Result<(), WadError> {
+        self.draw(None)
+    }
+
+    /// Draws a frame, after a tic or, with a fraction, between two.
+    fn draw(&mut self, fraction: Option<Fixed>) -> Result<(), WadError> {
         let wad = self.wad;
         let mut redrawsbar = false;
 
@@ -614,14 +631,15 @@ impl<'a> Doom<'a> {
         if level && !automap {
             let player = self.game.displayplayer;
             let world = self.game.world.as_mut().expect("a level is being played");
-            let view = world.view(player);
-            let scene = world.scene(player);
+            let view = self
+                .motion
+                .look(world, player, fraction, &mut self.renderer);
             self.renderer.render_player_view(
                 &mut world.level,
                 wad,
                 &mut self.data,
                 &view,
-                &scene,
+                &self.motion.scene,
                 &mut self.screen,
             );
         }
