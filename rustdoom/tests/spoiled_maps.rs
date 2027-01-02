@@ -126,3 +126,71 @@ fn a_deep_tree_is_played_and_a_deeper_one_is_refused() {
         "the nodes are more than 1024 deep"
     );
 }
+
+// E1M1 has 475 lines, and a blockmap of 36 by 23 squares in a lump of
+// 3,461 words: four of them the header, then the offsets, then the lists.
+
+#[test]
+fn a_blockmap_bigger_than_its_lump_is_refused() {
+    let put = |width, height| refusal(|map| map.put("BLOCKMAP", 4, &[width, height]));
+    for (width, height) in [
+        (32767, 32767),
+        (36, 97),
+        (0, 23),
+        (36, 0),
+        (-36, 23),
+        (-1, -1),
+    ] {
+        assert_eq!(
+            put(width, height),
+            format!("a blockmap of {width} by {height} squares does not fit in its lump")
+        );
+    }
+    assert_eq!(
+        refusal(|map| map.lump("BLOCKMAP").truncate(6)),
+        "the blockmap is cut short"
+    );
+}
+
+#[test]
+fn a_blockmap_with_a_bad_list_is_refused() {
+    let first = 8 + 2 * 36 * 23;
+    for (at, value) in [
+        // An offset past the end of the lump.
+        (8, -1),
+        // A line that is not there, in the first list.
+        (first, 475),
+        (first, -2),
+    ] {
+        assert_eq!(
+            refusal(|map| map.put("BLOCKMAP", at, &[value])),
+            "the blockmap's list of lines for square 0 is not good"
+        );
+    }
+
+    // The last list loses its end mark.
+    let message = refusal(|map| {
+        let length = map.lump("BLOCKMAP").len();
+        map.lump("BLOCKMAP").truncate(length - 2);
+    });
+    assert!(message.ends_with(" is not good"), "{message}");
+}
+
+/// What the game says to a line more, one that no seg comes from.
+fn refused_line(flags: i16, front: i16, back: i16) -> String {
+    refusal(|map| {
+        let words = [0, 1, flags, 0, 0, front, back];
+        map.lump("LINEDEFS")
+            .extend(words.iter().flat_map(|v: &i16| v.to_le_bytes()));
+    })
+}
+
+#[test]
+fn a_line_without_the_sides_it_needs_is_refused() {
+    assert_eq!(refused_line(0, -1, -1), "line 475 has no front side");
+    assert_eq!(refused_line(0, -1, 0), "line 475 has no front side");
+    assert_eq!(
+        refused_line(4, 0, -1),
+        "line 475 is flagged as two sided and has no back side"
+    );
+}

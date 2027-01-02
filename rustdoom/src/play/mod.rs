@@ -328,7 +328,7 @@ impl World {
         );
         let level = Level::load(wad, &name, pictures)?;
 
-        let squares = (level.blockmap.width.max(0) * level.blockmap.height.max(0)) as usize;
+        let squares = (level.blockmap.width * level.blockmap.height) as usize;
         let mut world = World {
             settings,
             thinglists: vec![None; level.sectors.len()],

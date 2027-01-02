@@ -290,6 +290,8 @@ impl Level {
             &vertexes,
             &blockmap,
         )?;
+        check::check_lines(&lines)?;
+        check::check_blocklists(&blockmap, lines.len())?;
         check::check_subsectors(&subsectors, segs.len())?;
         check::check_nodes(&nodes, subsectors.len())?;
 
@@ -528,11 +530,20 @@ fn load_blockmap(data: &[u8]) -> Result<BlockMap, WadError> {
         return Err(bad("the blockmap is cut short".to_string()));
     }
 
+    // The offsets of the squares have to fit in the lump. That also
+    // bounds the memory that goes by the size of the grid.
+    let (width, height) = (lump[2] as i32, lump[3] as i32);
+    if width <= 0 || height <= 0 || (width * height) as usize > lump.len() - 4 {
+        return Err(bad(format!(
+            "a blockmap of {width} by {height} squares does not fit in its lump"
+        )));
+    }
+
     Ok(BlockMap {
         orgx: Fixed::from_int(lump[0] as i32),
         orgy: Fixed::from_int(lump[1] as i32),
-        width: lump[2] as i32,
-        height: lump[3] as i32,
+        width,
+        height,
         lump,
     })
 }

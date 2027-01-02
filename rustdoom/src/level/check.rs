@@ -5,7 +5,7 @@
 //! once here, when the map is loaded, and a map that would lead out of
 //! them, or round in circles, is refused.
 
-use super::{bad, Node, SubSector, NF_SUBSECTOR};
+use super::{bad, BlockMap, Line, Node, SubSector, ML_TWOSIDED, NF_SUBSECTOR};
 use crate::wad::WadError;
 
 /// How deep the tree of nodes may be. It is walked by functions that
@@ -70,6 +70,49 @@ pub(super) fn check_nodes(nodes: &[Node], subsectors: usize) -> Result<(), WadEr
                 }
                 waiting.push((number, depth + 1));
             }
+        }
+    }
+    Ok(())
+}
+
+/// Every line has a front, and one that is flagged as two sided has a
+/// back. The original follows the side number -1 to whatever lies
+/// before the list of sides.
+pub(super) fn check_lines(lines: &[Line]) -> Result<(), WadError> {
+    for (i, line) in lines.iter().enumerate() {
+        if line.frontsector.is_none() {
+            return Err(bad(format!("line {i} has no front side")));
+        }
+        if line.flags & ML_TWOSIDED != 0 && line.backsector.is_none() {
+            return Err(bad(format!(
+                "line {i} is flagged as two sided and has no back side"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The list of each square of the blockmap is in the lump, holds only
+/// numbers of lines that are there, and ends with -1.
+///
+/// The size of the grid has been checked before, by `P_LoadBlockMap`.
+pub(super) fn check_blocklists(blockmap: &BlockMap, lines: usize) -> Result<(), WadError> {
+    // From the end of the lump to its start: does a list that starts
+    // here come to its end? Lists may share their tails, so this looks
+    // at each word once and not at each list.
+    let mut ends = vec![false; blockmap.lump.len()];
+    let mut ended = false;
+    for (at, &entry) in blockmap.lump.iter().enumerate().rev() {
+        ended = entry == -1 || (ended && entry >= 0 && (entry as usize) < lines);
+        ends[at] = ended;
+    }
+
+    let squares = (blockmap.width * blockmap.height) as usize;
+    for (square, &offset) in blockmap.offsets()[..squares].iter().enumerate() {
+        if !ends.get(offset as u16 as usize).is_some_and(|&ends| ends) {
+            return Err(bad(format!(
+                "the blockmap's list of lines for square {square} is not good"
+            )));
         }
     }
     Ok(())
