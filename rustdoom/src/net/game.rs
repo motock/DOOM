@@ -24,6 +24,9 @@ const PL_DRONE: u8 = 0x80;
 /// are, and would not come back while they come fast enough.
 const MAXTAKEN: usize = 256;
 
+/// How many commands a computer makes at most before they can be run.
+pub(crate) const MAXAHEAD: usize = BACKUPTICS / 2 - 1;
+
 /// What carries packets to the other computers and back
 /// (`I_NetCmd`). They are numbered from 1; 0 is this one.
 pub trait Transport {
@@ -312,7 +315,7 @@ impl<T: Transport> NetGame<T> {
             let gameticdiv = tics.gametic() / self.table.ticdup;
             for _ in 0..newtics {
                 tics.process_events()?;
-                if self.maketic - gameticdiv >= BACKUPTICS as i32 / 2 - 1 {
+                if self.maketic - gameticdiv >= MAXAHEAD as i32 {
                     break; // can't hold any more
                 }
                 self.localcmds[self.maketic as usize % BACKUPTICS] =

@@ -416,12 +416,14 @@ impl<'a> Doom<'a> {
 
         let mut cmds = [TicCmd::default(); MAXPLAYERS];
         cmds[self.game.consoleplayer] = self.game.build_ticcmd();
+        self.command_made(1);
         self.run_tic(&cmds)
     }
 
     /// `D_ProcessEvents`: send all the events of the given timestamp
     /// down the responder chain
     pub(crate) fn process_events(&mut self) -> Result<(), WadError> {
+        self.post_mouse();
         while let Some(ev) = self.events.pop_front() {
             process_event(&mut self.menu, &mut self.game, ev, self.time);
             self.requests()?;
@@ -629,11 +631,8 @@ impl<'a> Doom<'a> {
 
         // draw the view directly
         if level && !automap {
-            let player = self.game.displayplayer;
+            let view = self.look(fraction);
             let world = self.game.world.as_mut().expect("a level is being played");
-            let view = self
-                .motion
-                .look(world, player, fraction, &mut self.renderer);
             self.renderer.render_player_view(
                 &mut world.level,
                 wad,

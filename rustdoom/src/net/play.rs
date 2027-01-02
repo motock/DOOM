@@ -18,7 +18,9 @@ impl Tics for Doom<'_> {
     }
 
     fn build_ticcmd(&mut self, maketic: i32) -> TicCmd {
-        self.game.build_net_ticcmd(maketic)
+        let cmd = self.game.build_net_ticcmd(maketic);
+        self.command_made(self.game.consistancy.ticdup);
+        cmd
     }
 
     fn menu_ticker(&mut self) -> Result<(), NetError> {
