@@ -22,8 +22,6 @@ use crate::wad::{Wad, WadError};
 const MINZ: Fixed = Fixed(FRACUNIT.0 * 4);
 const BASEYCENTER: i32 = 100;
 
-const MAXVISSPRITES: usize = 128;
-
 /// A thing as the renderer needs it.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct ThingView {
@@ -444,11 +442,7 @@ impl Renderer {
             Some(self.scalelight[spritelights][index.min(MAXLIGHTSCALE - 1)])
         };
 
-        // `R_NewVisSprite`: past the last one, the original fills in a
-        // spare that is never drawn.
-        if self.vissprites.len() < MAXVISSPRITES {
-            self.vissprites.push(vis);
-        }
+        self.vissprites.push(vis);
     }
 
     /// `R_AddSprites`: during BSP traversal, this adds sprites by

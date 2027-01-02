@@ -11,6 +11,11 @@
 //! can see through, such as gratings, and the player's weapon (see
 //! `things`).
 //!
+//! The original has room for a fixed number of each thing it notes while
+//! it draws a frame, and does without the rest, stops with an error or
+//! writes past the end when there are more. Here the lists grow, as far
+//! as the map makes them.
+//!
 //! In low detail mode the view has half as many columns, and each is
 //! drawn two pixels wide. The original has drawing functions of their
 //! own for it (`R_DrawColumnLow` and the like); here the same ones
@@ -50,11 +55,6 @@ const LIGHTZSHIFT: u32 = 20;
 /// Number of diminishing brightness levels.
 const NUMCOLORMAPS: i32 = 32;
 const DISTMAP: i32 = 2;
-
-const MAXDRAWSEGS: usize = 256;
-const MAXVISPLANES: usize = 128;
-const MAXOPENINGS: usize = SCREENWIDTH * 64;
-const MAXSEGS: usize = 32;
 
 // Silhouette, needed for clipping segs (mainly) and sprites.
 const SIL_BOTTOM: i32 = 1;
@@ -222,8 +222,7 @@ pub struct Renderer {
     pub sscount: i32,
 
     // r_bsp
-    solidsegs: [ClipRange; MAXSEGS + 2],
-    newend: usize,
+    solidsegs: Vec<ClipRange>,
     drawsegs: Vec<DrawSeg>,
     curline: usize,
     frontsector: usize,
@@ -234,7 +233,6 @@ pub struct Renderer {
     // r_plane
     visplanes: Vec<Visplane>,
     openings: Vec<i16>,
-    lastopening: usize,
     /// For each column, where the open part of the screen ends.
     floorclip: [i16; SCREENWIDTH],
     ceilingclip: [i16; SCREENWIDTH],
@@ -506,7 +504,6 @@ impl Renderer {
         let skyflatnum = pictures.flat_num_for_name(&lump_name("F_SKY1"))?;
         let skytexture = pictures.texture_num_for_name(&lump_name("SKY1"))?;
 
-        let empty_seg = ClipRange::default();
         let mut renderer = Renderer {
             scaledviewwidth: 0,
             viewwidth: 0,
@@ -543,17 +540,15 @@ impl Renderer {
             fixedcolormap: None,
             framecount: 0,
             sscount: 0,
-            solidsegs: [empty_seg; MAXSEGS + 2],
-            newend: 0,
-            drawsegs: Vec::with_capacity(MAXDRAWSEGS),
+            solidsegs: Vec::new(),
+            drawsegs: Vec::new(),
             curline: 0,
             frontsector: 0,
             backsector: None,
             floorplane: None,
             ceilingplane: None,
-            visplanes: Vec::with_capacity(MAXVISPLANES),
-            openings: vec![0; MAXOPENINGS],
-            lastopening: 0,
+            visplanes: Vec::new(),
+            openings: Vec::new(),
             floorclip: [0; SCREENWIDTH],
             ceilingclip: [0; SCREENWIDTH],
             spanstart: [0; SCREENHEIGHT],
@@ -888,15 +883,15 @@ impl Renderer {
 
     /// `R_ClearClipSegs`
     fn clear_clip_segs(&mut self) {
-        self.solidsegs[0] = ClipRange {
+        self.solidsegs.clear();
+        self.solidsegs.push(ClipRange {
             first: -0x7fffffff,
             last: -1,
-        };
-        self.solidsegs[1] = ClipRange {
+        });
+        self.solidsegs.push(ClipRange {
             first: self.viewwidth,
             last: 0x7fffffff,
-        };
-        self.newend = 2;
+        });
     }
 
     /// `R_ClipSolidWallSegment`: does handle solid walls, single sided
@@ -914,14 +909,7 @@ impl Renderer {
                 // Post is entirely visible (above start),
                 //  so insert a new clippost.
                 self.store_wall_range(cx, first, last);
-                let mut next = self.newend;
-                self.newend += 1;
-
-                while next != start {
-                    self.solidsegs[next] = self.solidsegs[next - 1];
-                    next -= 1;
-                }
-                self.solidsegs[next] = ClipRange { first, last };
+                self.solidsegs.insert(start, ClipRange { first, last });
                 return;
             }
 
@@ -967,25 +955,7 @@ impl Renderer {
 
         // Remove start+1 to next from the clip list,
         // because start now covers their area.
-        if next == start {
-            // Post just extended past the bottom of one post.
-            return;
-        }
-
-        // As the original, this also copies the entry after the last
-        // one. Nothing reads it: the list ends at the entry before.
-        loop {
-            let done = next == self.newend;
-            next += 1;
-            if done {
-                break;
-            }
-            // Remove a post.
-            start += 1;
-            self.solidsegs[start] = self.solidsegs[next];
-        }
-
-        self.newend = start + 1;
+        self.solidsegs.drain(start + 1..=next);
     }
 
     /// `R_ClipPassWallSegment`: clips the given range of columns, but
@@ -1323,11 +1293,6 @@ impl Renderer {
     /// `R_StoreWallRange`: a wall segment will be drawn between start
     /// and stop pixels (inclusive).
     fn store_wall_range(&mut self, cx: &mut Cx, start: i32, stop: i32) {
-        // don't overflow and crash
-        if self.drawsegs.len() == MAXDRAWSEGS {
-            return;
-        }
-
         let seg = cx.level.segs[self.curline].clone();
         let side = cx.level.sides[seg.sidedef].clone();
         let v1 = cx.level.vertexes[seg.v1];
@@ -1506,9 +1471,10 @@ impl Renderer {
                 if side.midtexture != 0 {
                     // masked midtexture
                     self.maskedtexture = true;
-                    self.maskedtexturecol = self.lastopening as isize - self.rw_x as isize;
+                    self.maskedtexturecol = self.openings.len() as isize - self.rw_x as isize;
                     ds.maskedtexturecol = Some(self.maskedtexturecol);
-                    self.lastopening += (self.rw_stopx - self.rw_x) as usize;
+                    let columns = (self.rw_stopx - self.rw_x) as usize;
+                    self.openings.resize(self.openings.len() + columns, 0);
                 }
             }
         }
@@ -1612,19 +1578,17 @@ impl Renderer {
         let from = start as usize;
 
         if (ds.silhouette & SIL_TOP != 0 || self.maskedtexture) && ds.sprtopclip == ClipRef::None {
-            self.openings[self.lastopening..self.lastopening + count]
-                .copy_from_slice(&self.ceilingclip[from..from + count]);
-            ds.sprtopclip = ClipRef::Openings(self.lastopening as isize - start as isize);
-            self.lastopening += count;
+            ds.sprtopclip = ClipRef::Openings(self.openings.len() as isize - start as isize);
+            self.openings
+                .extend_from_slice(&self.ceilingclip[from..from + count]);
         }
 
         if (ds.silhouette & SIL_BOTTOM != 0 || self.maskedtexture)
             && ds.sprbottomclip == ClipRef::None
         {
-            self.openings[self.lastopening..self.lastopening + count]
-                .copy_from_slice(&self.floorclip[from..from + count]);
-            ds.sprbottomclip = ClipRef::Openings(self.lastopening as isize - start as isize);
-            self.lastopening += count;
+            ds.sprbottomclip = ClipRef::Openings(self.openings.len() as isize - start as isize);
+            self.openings
+                .extend_from_slice(&self.floorclip[from..from + count]);
         }
 
         if self.maskedtexture && ds.silhouette & SIL_TOP == 0 {
@@ -1919,7 +1883,7 @@ impl Renderer {
         }
 
         self.visplanes.clear();
-        self.lastopening = 0;
+        self.openings.clear();
 
         // texture calculation
         self.cachedheight = [Fixed::ZERO; SCREENHEIGHT];
@@ -1940,10 +1904,6 @@ impl Renderer {
         minx: i32,
         maxx: i32,
     ) -> usize {
-        if self.visplanes.len() == MAXVISPLANES {
-            panic!("R_FindPlane: no more visplanes");
-        }
-
         // The spare columns are never set in the original, and stay 0
         // there; its planes start out as zeros.
         let mut top = [0xff; SCREENWIDTH + 2];
