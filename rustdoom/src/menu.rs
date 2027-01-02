@@ -12,6 +12,7 @@
 //! - `actions`: what the items do
 //! - `field`: a line that is typed
 //! - [`multiplayer`]: the menus the original does not have
+//! - `smooth`: nor this line of the options
 
 use crate::game::{Event, Game, KEY_DOWNARROW, KEY_LEFTARROW, KEY_RIGHTARROW, KEY_UPARROW};
 use crate::info::*;
@@ -23,6 +24,7 @@ mod defs;
 mod draw;
 mod field;
 pub mod multiplayer;
+mod smooth;
 
 use defs::{defs, MenuDef, MenuItem, Routine, LOAD_END, QUITDOOM, READTHIS, SFX_VOL};
 use draw::FontWidths;
@@ -196,6 +198,8 @@ pub struct Menu {
     /// `-devparm` was given.
     pub devparm: bool,
 
+    /// Whether frames are wanted between the tics.
+    pub smooth: bool,
     /// What is chosen in the menus for playing with others.
     pub multiplayer: Multiplayer,
 
@@ -278,6 +282,7 @@ impl Menu {
             chat_on: false,
             automapactive: false,
             devparm: false,
+            smooth: true,
             multiplayer: Multiplayer::new(),
             sounds: Vec::new(),
             requests: Vec::new(),

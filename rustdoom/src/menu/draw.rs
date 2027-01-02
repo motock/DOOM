@@ -196,10 +196,10 @@ impl Menu {
 
     /// `M_DrawOptions`
     fn draw_options(&self, wad: &Wad, screen: &mut [u8]) -> Result<(), WadError> {
-        draw_named(wad, screen, 108, 15, "M_OPTTTL")?;
-
         let options = &self.defs[MenuId::Options as usize];
         let (x, y) = (options.x, options.y);
+        draw_named(wad, screen, 108, y - 22, "M_OPTTTL")?;
+
         let detail = DETAILNAMES[self.detail_level as usize];
         draw_named(wad, screen, x + 175, y + LINEHEIGHT * DETAIL, detail)?;
 
@@ -223,7 +223,8 @@ impl Menu {
             y + LINEHEIGHT * (SCRNSIZE + 1),
             9,
             self.screen_size,
-        )
+        )?;
+        self.draw_smooth_motion(wad, screen)
     }
 
     /// `M_Drawer`: called after the view has been rendered, but before

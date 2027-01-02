@@ -21,6 +21,7 @@ pub(super) enum Routine {
     SfxVol,
     MusicVol,
     ChangeDetail,
+    SmoothMotion,
     SizeDisplay,
     Sound,
     FinishReadThis,
@@ -63,6 +64,9 @@ const fn item(status: i16, name: &'static str, routine: Routine, alpha_key: u8) 
 /// The way to the menus of `multiplayer`, which the main menu has only
 /// when it is asked for.
 pub(super) const MULTIPLAYER: MenuItem = item(1, "", Routine::Multiplayer, b'm');
+
+/// The last of the options, which is there only when it is asked for.
+pub(super) const SMOOTHMOTION: MenuItem = item(1, "", Routine::SmoothMotion, b's');
 
 /// A line of the menu to join with, for a game that was found.
 pub(super) const LISTED: MenuItem = item(1, "", Routine::Join, 0);
