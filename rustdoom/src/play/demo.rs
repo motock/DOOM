@@ -4,7 +4,9 @@
 //! for in each tic. Played back, the game comes out the same every
 //! time, which is what the tests of the simulation stand on.
 
-use super::player::{TicCmd, AM_CELL, AM_CLIP, AM_MISL, AM_SHELL, MAXPLAYERS, NUMWEAPONS};
+use super::player::{
+    TicCmd, AM_CELL, AM_CLIP, AM_MISL, AM_SHELL, MAXPLAYERS, NUMCARDS, NUMWEAPONS,
+};
 use super::{GameMode, GameSettings, Skill, World};
 
 /// Ends the commands of a demo.
@@ -96,7 +98,7 @@ impl World {
 
     /// The line the C game writes with `-trace` after a tic: the
     /// counters, a hash of every thing and sector, and the state of
-    /// each player.
+    /// each player, with frags and cards in a network game.
     pub fn trace_line(&self, gametic: i32) -> String {
         use std::fmt::Write;
 
@@ -137,6 +139,15 @@ impl World {
                 p.ammo[AM_MISL],
             )
             .expect("writing to a string");
+
+            if self.settings.netgame {
+                let cards = (0..NUMCARDS)
+                    .filter(|&card| p.cards[card])
+                    .fold(0, |bits, card| bits | 1 << card);
+                let [a, b, c, d] = p.frags;
+                let state = p.playerstate as i32;
+                write!(line, " {a} {b} {c} {d} {state} {cards}").expect("writing to a string");
+            }
         }
 
         line
