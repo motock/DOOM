@@ -21,7 +21,8 @@
 //!
 //! `-net` plays with the computers it names, over UDP, as the player of
 //! that number. The first player says what is played; the C game can be
-//! among them. See the README for the options that go with it.
+//! among them. See the README for the options that go with it. Without
+//! it, the menu "Multiplayer" hosts and joins games.
 //!
 //! SDL2 is called directly, with the few declarations below, so that
 //! the crate needs no others. Build with `--features sdl2`, or with
@@ -55,10 +56,13 @@ use rustdoom::game::{
 use rustdoom::menu::{
     KEY_BACKSPACE, KEY_ENTER, KEY_EQUALS, KEY_ESCAPE, KEY_F1, KEY_F11, KEY_MINUS,
 };
+use rustdoom::misc::net_settings::NetSettings;
 use rustdoom::misc::settings::Settings;
 use rustdoom::misc::write_file;
 use rustdoom::music::{MusicBackend, MusicPlayer, NullMusic};
+use rustdoom::net::lobby::who::WadId;
 use rustdoom::net::running::Running;
+use rustdoom::net::session::{Places, Session};
 use rustdoom::net::setup::NetStart;
 use rustdoom::play::{GameMode, Skill};
 use rustdoom::render::{SCREENHEIGHT, SCREENWIDTH};
@@ -578,11 +582,34 @@ fn net_tics(
     }
 }
 
+/// What the menus want of the network, and the tics of a game that was
+/// started there. Returns whether there is one. What goes wrong ends
+/// that game, not the program.
+fn session_tics(
+    session: &mut Session,
+    doom: &mut Doom,
+    video: &mut Video,
+    sound: &mut Option<(SoundPlayer, AudioDevice)>,
+) -> bool {
+    // SAFETY: SDL is started.
+    if session.turn(doom, unsafe { SDL_GetTicks() }) {
+        play_sounds(sound, doom);
+    }
+    let Some(running) = session.running() else {
+        return false;
+    };
+    if let Err(err) = net_tics(running, doom, video, sound) {
+        session.end(doom, Some(&err));
+        play_sounds(sound, doom);
+    }
+    true
+}
+
 fn run() -> Result<(), String> {
     let options = Options::parse(std::env::args().skip(1))?;
     let mut wad = Wad::new();
-    wad.add_file(find_iwad(&options)?)
-        .map_err(|err| err.to_string())?;
+    let iwad = find_iwad(&options)?;
+    wad.add_file(&iwad).map_err(|err| err.to_string())?;
     let mode = game_mode(&wad);
 
     let file = options.settings_file(|name| std::env::var_os(name));
@@ -620,6 +647,27 @@ fn run() -> Result<(), String> {
         doom.start_game(skill, episode, map);
     }
 
+    // The menus for it are there unless the command line has said what
+    // is played with whom.
+    let mut session = None;
+    let mut net_settings = NetSettings::default();
+    let net_file = file.as_deref().map(NetSettings::file);
+    if options.net.is_none() && options.playdemo.is_none() {
+        doom.menu.offer_multiplayer(&wad);
+        if let Some(file) = &net_file {
+            // One that can not be read is no reason not to play.
+            net_settings = NetSettings::load(file).unwrap_or_else(|err| {
+                eprintln!("rustdoom-sdl: could not read {}: {err}", file.display());
+                NetSettings::default()
+            });
+        }
+        doom.menu.apply_net_settings(&net_settings);
+        net_settings = doom.menu.net_settings();
+        let name = iwad.file_name().unwrap_or_default().to_string_lossy();
+        let id = WadId::new(&wad, &name);
+        session = Some(Session::new(id, Places::default()));
+    }
+
     let mut video = Video::new(
         options.multiply.unwrap_or(3),
         options.fullscreen,
@@ -643,10 +691,17 @@ fn run() -> Result<(), String> {
     let mut frames = 0;
     'game: while !doom.quit {
         let mut counts = 0;
+        let mut playing = net.is_some();
         if let Some(net) = net.as_mut() {
             net_tics(net, &mut doom, &mut video, &mut sound)?;
         }
-        while net.is_none() {
+        if let Some(session) = session.as_mut() {
+            playing = session_tics(session, &mut doom, &mut video, &mut sound);
+        }
+        if playing {
+            oldentertics = get_time();
+        }
+        while !playing {
             let entertic = get_time();
             counts = entertic - oldentertics;
             oldentertics = entertic;
@@ -712,6 +767,12 @@ fn run() -> Result<(), String> {
     if let Some(file) = file {
         doom.store_settings(&mut settings);
         if let Err(err) = write_file(&file, &settings.to_bytes()) {
+            eprintln!("rustdoom-sdl: could not write {}: {err}", file.display());
+        }
+    }
+    let typed = doom.menu.net_settings();
+    if let Some(file) = net_file.filter(|_| session.is_some() && typed != net_settings) {
+        if let Err(err) = typed.store(&file) {
             eprintln!("rustdoom-sdl: could not write {}: {err}", file.display());
         }
     }
