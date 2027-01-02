@@ -6,10 +6,12 @@
 //! - [`text`]: reads the text
 //! - [`lines`]: makes its areas into lines with sides
 //! - [`nodes`]: divides the map into convex pieces, for drawing
+//! - [`lumps`]: writes all this as the game reads it
 
 use std::fmt;
 
 pub mod lines;
+pub mod lumps;
 pub mod nodes;
 pub mod text;
 
