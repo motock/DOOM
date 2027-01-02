@@ -421,7 +421,9 @@ the C game's `-trace`, to compare with the files in `../traces`.
 `map`, `shot` and `trace` take `-file maps.wad...` at their end, as the
 game does.
 `timedemo` plays a demo as fast as it goes, draws a frame for each tic,
-and tells how many frames that were a second. To compare the speed of
+and tells how many frames that were a second. With a number behind the
+demo, as in `timedemo doom1.wad DEMO1 4`, each tic has that many frames,
+which show how things move between the tics. To compare the speed of
 two versions, build both with `--release` and run it a few times.
 `compile` makes a map out of a text, as the next section tells.
 

@@ -9,10 +9,11 @@
 //!                                      picture file
 //!     rustdoom trace doom1.wad DEMO1   play a demo and write the state
 //!                                      after each tic
-//!     rustdoom timedemo doom1.wad DEMO1
+//!     rustdoom timedemo doom1.wad DEMO1 [4]
 //!                                      play a demo as fast as it goes,
-//!                                      draw a frame for each tic, and
-//!                                      tell how many that were a second
+//!                                      draw a frame for each tic, or
+//!                                      so many, and tell how many that
+//!                                      were a second
 //!     rustdoom compile doom1.wad arena.txt arena.wad
 //!                                      make a map out of a text
 //!
@@ -25,6 +26,7 @@ use std::time::Instant;
 
 use rustdoom::addons::add_maps;
 use rustdoom::doom::Doom;
+use rustdoom::fixed::{Fixed, FRACUNIT};
 use rustdoom::level::{map_numbers, Level};
 use rustdoom::mapmaker;
 use rustdoom::play::demo::Demo;
@@ -38,7 +40,7 @@ fn usage() -> ExitCode {
     eprintln!("       rustdoom map <file.wad> <map name, such as E1M1>");
     eprintln!("       rustdoom shot <file.wad> <map name or demo lump> <picture.ppm>");
     eprintln!("       rustdoom trace <file.wad> <demo lump, such as DEMO1>");
-    eprintln!("       rustdoom timedemo <file.wad> <demo lump>");
+    eprintln!("       rustdoom timedemo <file.wad> <demo lump> [frames for each tic]");
     eprintln!("       rustdoom compile <file.wad> <map.txt> <map.wad>");
     eprintln!("map, shot and trace may end in: -file <maps.wad>...");
     ExitCode::from(2)
@@ -127,9 +129,10 @@ fn trace(path: &str, name: &str, files: &[&str]) -> Result<(), WadError> {
 }
 
 /// Plays a demo as fast as it goes and draws a frame for each tic, as
-/// the C game's `-timedemo` does. Nothing is shown, and the screens do
-/// not melt, so that the time is that of the game alone.
-fn timedemo(path: &str, name: &str) -> Result<(), WadError> {
+/// the C game's `-timedemo` does, or `each` frames, which show how
+/// things move from tic to tic. Nothing is shown, and the screens do not
+/// melt, so that the time is that of the game alone.
+fn timedemo(path: &str, name: &str, each: u8) -> Result<(), WadError> {
     let wad = open(path, &[])?;
     let mut doom = Doom::new(&wad, game_mode(&wad))?;
     doom.play_demo(name)?;
@@ -144,8 +147,10 @@ fn timedemo(path: &str, name: &str) -> Result<(), WadError> {
         }
         tics += 1;
         doom.wipegamestate = Some(doom.game.state);
-        doom.display()?;
-        frames += 1;
+        for frame in 1..=each as i32 {
+            doom.display_at(Fixed(frame * FRACUNIT.0 / each as i32))?;
+            frames += 1;
+        }
     }
     let seconds = began.elapsed().as_secs_f64();
     let rate = frames as f64 / seconds;
@@ -250,7 +255,11 @@ fn main() -> ExitCode {
         ["map", path, name] => map(path, name, files),
         ["shot", path, name, out] => shot(path, name, out, files),
         ["trace", path, name] => trace(path, name, files),
-        ["timedemo", path, name] if files.is_empty() => timedemo(path, name),
+        ["timedemo", path, name] if files.is_empty() => timedemo(path, name, 1),
+        ["timedemo", path, name, each] if files.is_empty() => match each.parse() {
+            Ok(each) if each > 0 => timedemo(path, name, each),
+            _ => return usage(),
+        },
         _ => return usage(),
     };
 
