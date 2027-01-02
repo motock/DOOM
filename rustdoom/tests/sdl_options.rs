@@ -5,7 +5,7 @@ mod options;
 
 use std::path::PathBuf;
 
-use options::Options;
+use options::{NetOptions, Options};
 
 fn parse(line: &str) -> Result<Options, String> {
     Options::parse(line.split_whitespace().map(str::to_string))
@@ -54,4 +54,55 @@ fn an_option_without_its_value_is_refused() {
     assert_eq!(refusal("-warp 1"), "-warp needs a number");
     assert_eq!(refusal("-iwad"), "-iwad needs a file");
     assert_eq!(refusal("-what"), "unknown option -what");
+}
+
+#[test]
+fn a_network_game_has_a_player_and_others() {
+    let options = parse("-net 2 one two:5030 -port 5031 -altdeath -skill 4").unwrap();
+    assert_eq!(options.skill, Some(4));
+    let net = NetOptions {
+        player: 2,
+        others: vec!["one".to_string(), "two:5030".to_string()],
+        port: 5031,
+        deathmatch: 2,
+        ..NetOptions::default()
+    };
+    assert_eq!(options.net, Some(net));
+}
+
+#[test]
+fn all_options_of_a_network_game_are_taken() {
+    let line = "-dup 2 -extratic -deathmatch -nomonsters -respawn -net 1 one";
+    let net = NetOptions {
+        player: 1,
+        others: vec!["one".to_string()],
+        port: 5029,
+        dup: 2,
+        extratic: true,
+        deathmatch: 1,
+        nomonsters: true,
+        respawn: true,
+    };
+    assert_eq!(parse(line).unwrap().net, Some(net));
+}
+
+#[test]
+fn a_network_game_without_a_player_number_is_refused() {
+    assert_eq!(refusal("-net one"), "-net needs a number");
+}
+
+#[test]
+fn a_port_there_is_not_is_refused() {
+    assert_eq!(refusal("-net 1 one -port 65536"), "-port takes 0 to 65535");
+}
+
+#[test]
+fn rules_of_a_network_game_without_one_are_refused() {
+    assert_eq!(refusal("-deathmatch -warp 1 1"), "-deathmatch needs -net");
+}
+
+#[test]
+fn a_demo_does_not_play_over_the_network() {
+    let line = "-net 1 one -playdemo DEMO1";
+    assert_eq!(refusal(line), "-playdemo and -net do not go together");
 }

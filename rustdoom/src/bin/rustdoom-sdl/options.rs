@@ -4,6 +4,19 @@
 use std::ffi::c_int;
 use std::path::PathBuf;
 
+use rustdoom::net::udp::DOOMPORT;
+
+/// What only a network game can be started with.
+const NET_OPTIONS: [&str; 7] = [
+    "-port",
+    "-dup",
+    "-extratic",
+    "-deathmatch",
+    "-altdeath",
+    "-nomonsters",
+    "-respawn",
+];
+
 /// What the command line asked for.
 #[derive(Default)]
 pub struct Options {
@@ -19,12 +32,48 @@ pub struct Options {
     pub config: Option<PathBuf>,
     pub nomouse: bool,
     pub devparm: bool,
+    pub net: Option<NetOptions>,
+}
+
+/// What `-net` and the options that go with it asked for.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NetOptions {
+    /// The number of this player, from 1.
+    pub player: i32,
+    /// The names of the other computers.
+    pub others: Vec<String>,
+    pub port: u16,
+    pub dup: i32,
+    pub extratic: bool,
+    /// 0 for none, 1 for deathmatch, 2 for the later rules.
+    pub deathmatch: i32,
+    pub nomonsters: bool,
+    pub respawn: bool,
+}
+
+impl Default for NetOptions {
+    fn default() -> NetOptions {
+        NetOptions {
+            player: 1,
+            others: Vec::new(),
+            port: DOOMPORT,
+            dup: 1,
+            extratic: false,
+            deathmatch: 0,
+            nomonsters: false,
+            respawn: false,
+        }
+    }
 }
 
 impl Options {
     /// Reads the words that follow the name of the program.
-    pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
+    pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
+        let mut args = args.peekable();
         let mut options = Options::default();
+        let mut net = NetOptions::default();
+        // The last option that means nothing without -net.
+        let mut needs_net = None;
         let number = |args: &mut dyn Iterator<Item = String>, option: &str| {
             args.next()
                 .and_then(|value| value.parse::<i32>().ok())
@@ -32,6 +81,24 @@ impl Options {
         };
         while let Some(arg) = args.next() {
             match arg.as_str() {
+                "-net" => {
+                    net.player = number(&mut args, "-net")?;
+                    // parse player number and host list
+                    while let Some(other) = args.next_if(|arg| !arg.starts_with('-')) {
+                        net.others.push(other);
+                    }
+                    options.net = Some(NetOptions::default());
+                }
+                "-port" => {
+                    let port = number(&mut args, "-port")?;
+                    net.port = u16::try_from(port).map_err(|_| "-port takes 0 to 65535")?;
+                }
+                "-dup" => net.dup = number(&mut args, "-dup")?,
+                "-extratic" => net.extratic = true,
+                "-deathmatch" => net.deathmatch = 1,
+                "-altdeath" => net.deathmatch = 2,
+                "-nomonsters" => net.nomonsters = true,
+                "-respawn" => net.respawn = true,
                 "-iwad" => {
                     let file = args.next().ok_or("-iwad needs a file")?;
                     options.iwad = Some(PathBuf::from(file));
@@ -65,6 +132,17 @@ impl Options {
                 "-devparm" => options.devparm = true,
                 other => return Err(format!("unknown option {other}")),
             }
+            if NET_OPTIONS.contains(&arg.as_str()) {
+                needs_net = Some(arg);
+            }
+        }
+        if options.net.is_some() {
+            if options.playdemo.is_some() {
+                return Err("-playdemo and -net do not go together".to_string());
+            }
+            options.net = Some(net);
+        } else if let Some(option) = needs_net {
+            return Err(format!("{option} needs -net"));
         }
         Ok(options)
     }

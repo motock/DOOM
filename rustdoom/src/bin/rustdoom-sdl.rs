@@ -5,6 +5,9 @@
 //!                  [-skill 1-5] [-warp episode map]
 //!                  [-playdemo lump] [-frames count] [-nosound] [-nomusic]
 //!                  [-config file] [-nomouse] [-devparm]
+//!                  [-net player other... [-port number] [-dup tics]
+//!                   [-extratic] [-deathmatch | -altdeath]
+//!                   [-nomonsters] [-respawn]]
 //!
 //! Without `-iwad` the WAD file is looked for in the directory named
 //! by DOOMWADDIR, or else in the current one. The digit options set
@@ -15,6 +18,10 @@
 //! names, or `.doomrc` in the home directory as for the C game, and
 //! written there at the end. `-nomouse` leaves the mouse alone.
 //! `-devparm` lets F1 write a picture of the screen, `DOOM00.pcx`.
+//!
+//! `-net` plays with the computers it names, over UDP, as the player of
+//! that number. The first player says what is played; the C game can be
+//! among them. See the README for the options that go with it.
 //!
 //! SDL2 is called directly, with the few declarations below, so that
 //! the crate needs no others. Build with `--features sdl2`, or with
@@ -29,6 +36,8 @@ use std::sync::{Arc, Mutex};
 
 #[path = "rustdoom-sdl/audio.rs"]
 mod audio;
+#[path = "rustdoom-sdl/net.rs"]
+mod net;
 #[path = "rustdoom-sdl/options.rs"]
 mod options;
 #[cfg(feature = "sdl2-mixer")]
@@ -36,6 +45,7 @@ mod options;
 mod sdl_mixer;
 
 use audio::AudioDevice;
+use net::Net;
 use options::Options;
 use rustdoom::automap::KEY_TAB;
 use rustdoom::doom::Doom;
@@ -49,6 +59,7 @@ use rustdoom::menu::{
 use rustdoom::misc::settings::Settings;
 use rustdoom::misc::write_file;
 use rustdoom::music::{MusicBackend, MusicPlayer, NullMusic};
+use rustdoom::net::setup::NetStart;
 use rustdoom::play::{GameMode, Skill};
 use rustdoom::render::{SCREENHEIGHT, SCREENWIDTH};
 use rustdoom::sounds::mixer::Mixer;
@@ -540,6 +551,43 @@ fn open_sound(
     Ok((SoundPlayer::new(mixer, channels, music), device))
 }
 
+/// Starts and stops the sounds and the music of the last tics.
+fn play_sounds(sound: &mut Option<(SoundPlayer, AudioDevice)>, doom: &Doom) {
+    if let Some((player, _)) = sound {
+        if let Err(err) = player.tick(doom) {
+            eprintln!("rustdoom-sdl: {err}");
+        }
+    }
+}
+
+/// `TryRunTics` for a network game: waits until the commands of the
+/// others are there.
+fn net_tics(
+    net: &mut Net,
+    doom: &mut Doom,
+    video: &mut Video,
+    sound: &mut Option<(SoundPlayer, AudioDevice)>,
+) -> Result<(), String> {
+    loop {
+        // Once for each command, which takes one movement of the mouse.
+        let time = get_time();
+        let command = Some(time / net.table.ticdup);
+        if net.polled != command {
+            net.polled = command;
+            video.start_tic(doom);
+        }
+        let run = doom
+            .net_tics(&mut net.game, time)
+            .map_err(|err| err.to_string())?;
+        play_sounds(sound, doom);
+        if run || doom.quit {
+            return Ok(());
+        }
+        // SAFETY: SDL is started.
+        unsafe { SDL_Delay(1) };
+    }
+}
+
 fn run() -> Result<(), String> {
     let options = Options::parse(std::env::args().skip(1))?;
     let mut wad = Wad::new();
@@ -554,18 +602,31 @@ fn run() -> Result<(), String> {
     doom.apply_settings(&settings)
         .map_err(|err| err.to_string())?;
     doom.menu.devparm = options.devparm;
+    let skill = match options.skill.unwrap_or(3) {
+        1 => Skill::Baby,
+        2 => Skill::Easy,
+        3 => Skill::Medium,
+        4 => Skill::Hard,
+        5 => Skill::Nightmare,
+        _ => return Err("-skill takes 1 to 5".to_string()),
+    };
+    let (episode, map) = options.warp.unwrap_or((1, 1));
+    let mut net = None;
     if let Some(demo) = &options.playdemo {
         doom.play_demo(demo).map_err(|err| err.to_string())?;
-    } else if options.skill.is_some() || options.warp.is_some() {
-        let skill = match options.skill.unwrap_or(3) {
-            1 => Skill::Baby,
-            2 => Skill::Easy,
-            3 => Skill::Medium,
-            4 => Skill::Hard,
-            5 => Skill::Nightmare,
-            _ => return Err("-skill takes 1 to 5".to_string()),
+    } else if let Some(net_options) = &options.net {
+        let start = NetStart {
+            skill,
+            episode,
+            map,
+            deathmatch: net_options.deathmatch,
+            nomonsters: net_options.nomonsters,
+            respawn: net_options.respawn,
         };
-        let (episode, map) = options.warp.unwrap_or((1, 1));
+        let opened = net.insert(Net::open(net_options, start)?);
+        doom.start_net_game(&opened.table, &opened.start)
+            .map_err(|err| err.to_string())?;
+    } else if options.skill.is_some() || options.warp.is_some() {
         doom.start_game(skill, episode, map);
     }
 
@@ -583,13 +644,19 @@ fn run() -> Result<(), String> {
             .ok()
     };
 
+    // The music of the level a network game has started in.
+    play_sounds(&mut sound, &doom);
+
     // D_DoomLoop, with TryRunTics for a game on one computer: run the
     // tics that the clock says are due, then draw a frame.
     let mut oldentertics = get_time();
     let mut frames = 0;
     'game: while !doom.quit {
-        let mut counts;
-        loop {
+        let mut counts = 0;
+        if let Some(net) = net.as_mut() {
+            net_tics(net, &mut doom, &mut video, &mut sound)?;
+        }
+        while net.is_none() {
             let entertic = get_time();
             counts = entertic - oldentertics;
             oldentertics = entertic;
@@ -603,11 +670,7 @@ fn run() -> Result<(), String> {
         for _ in 0..counts.min(35) {
             video.start_tic(&mut doom);
             doom.tick().map_err(|err| err.to_string())?;
-            if let Some((player, _)) = sound.as_mut() {
-                if let Err(err) = player.tick(&doom) {
-                    eprintln!("rustdoom-sdl: {err}");
-                }
-            }
+            play_sounds(&mut sound, &doom);
             if doom.quit {
                 // I_WaitVBL (105), to let the sound of quitting be heard
                 if sound.is_some() && doom.game.quit && options.playdemo.is_none() {
