@@ -5,6 +5,7 @@
 //! this, so such a game is for this one only.
 //!
 //! - [`host`]: the side of the player who hosts
+//! - [`join`]: the side of the others
 //! - [`packet`]: the bytes of the packets
 //! - [`who`]: names of players and WAD files
 
@@ -15,6 +16,7 @@ use super::game::Table;
 use super::setup::NetStart;
 
 pub mod host;
+pub mod join;
 pub mod packet;
 pub mod who;
 
