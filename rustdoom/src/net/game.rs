@@ -58,6 +58,10 @@ pub enum NetError {
     Transport(io::Error),
     /// A packet said that the game is to end.
     Killed,
+    /// The first player has another version of the game.
+    Version,
+    /// The first player wants a skill there is not.
+    Skill(u8),
     /// The computers do not have the same game any more.
     Consistency(ConsistencyFailure),
     Game(WadError),
@@ -68,6 +72,10 @@ impl std::fmt::Display for NetError {
         match self {
             NetError::Transport(err) => write!(f, "network: {err}"),
             NetError::Killed => write!(f, "Killed by network driver"),
+            NetError::Version => {
+                write!(f, "Different DOOM versions cannot play a net game!")
+            }
+            NetError::Skill(skill) => write!(f, "there is no skill {skill}"),
             NetError::Consistency(failure) => write!(
                 f,
                 "consistency failure of player {} ({} should be {})",
