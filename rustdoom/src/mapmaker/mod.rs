@@ -5,10 +5,12 @@
 //!
 //! - [`text`]: reads the text
 //! - [`lines`]: makes its areas into lines with sides
+//! - [`nodes`]: divides the map into convex pieces, for drawing
 
 use std::fmt;
 
 pub mod lines;
+pub mod nodes;
 pub mod text;
 
 /// What is wrong with a text, and where.
