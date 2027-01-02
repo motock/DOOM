@@ -506,7 +506,8 @@ impl<'a> Doom<'a> {
         if self.setsizeneeded {
             // R_ExecuteSetViewSize
             self.setsizeneeded = false;
-            self.renderer.set_view_size(self.menu.screenblocks);
+            self.renderer
+                .set_view_size(self.menu.screenblocks, self.menu.detail_level as u32);
             self.oldgamestate = None; // force background redraw
             self.borderdrawcount = 3;
         }

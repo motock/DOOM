@@ -1014,11 +1014,17 @@ impl Menu {
     }
 
     /// `M_ChangeDetail`
-    fn change_detail(&mut self) {
+    fn change_detail(&mut self, game: &mut Game) {
         self.detail_level = 1 - self.detail_level;
-
-        // FIXME - does not work. Remove anyway?
-        // M_ChangeDetail: low detail mode n.a.
+        self.requests.push(Request::SetViewSize);
+        self.tell(
+            game,
+            if self.detail_level == 0 {
+                DETAILHI
+            } else {
+                DETAILLO
+            },
+        );
     }
 
     /// `M_SizeDisplay`
@@ -1060,7 +1066,7 @@ impl Menu {
             Routine::ChangeSensitivity => self.change_sensitivity(choice),
             Routine::SfxVol => self.sfx_vol(choice),
             Routine::MusicVol => self.music_vol(choice),
-            Routine::ChangeDetail => self.change_detail(),
+            Routine::ChangeDetail => self.change_detail(game),
             Routine::SizeDisplay => self.size_display(choice),
             Routine::Sound => self.setup_next_menu(MenuId::Sound),
             Routine::FinishReadThis => self.setup_next_menu(MenuId::Main),
@@ -1319,7 +1325,7 @@ impl Menu {
 
                 // Detail toggle
                 KEY_F5 => {
-                    self.change_detail();
+                    self.change_detail(game);
                     self.sound(SFX_SWTCHN);
                     return true;
                 }

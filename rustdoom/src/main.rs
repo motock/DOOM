@@ -155,7 +155,7 @@ fn shot(path: &str, name: &str, out: &str) -> Result<(), WadError> {
     let scene = world.scene(player);
 
     let mut renderer = Renderer::new(&wad, &data)?;
-    renderer.set_view_size(11);
+    renderer.set_view_size(11, 0);
     let mut screen = vec![0u8; SCREENWIDTH * SCREENHEIGHT];
     renderer.render_player_view(
         &mut world.level,
