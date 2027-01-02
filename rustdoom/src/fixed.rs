@@ -47,11 +47,10 @@ impl Fixed {
     /// `FixedDiv`: the quotient, or the largest or smallest number when
     /// it would not fit (which includes division by zero).
     ///
-    /// # Panics
-    ///
-    /// Dividing the most negative number by a small positive one gets
-    /// past the range test and stops the original with an error. It
-    /// panics here.
+    /// Dividing the most negative number by a small one gets past the
+    /// range test and stops the original with an error ("FixedDiv:
+    /// divide by zero"). A map with corners 32768 units apart does it.
+    /// Here the quotient is the one the range test is there to give.
     #[allow(clippy::should_implement_trait)]
     pub fn div(self, other: Fixed) -> Fixed {
         let (a, b) = (self.0, other.0);
@@ -62,12 +61,9 @@ impl Fixed {
         }
 
         // The original divides in floating point and cuts the result
-        // off toward zero.
-        let c = (a as f64) / (b as f64) * 65536.0;
-        if !(-2147483648.0..2147483648.0).contains(&c) {
-            panic!("FixedDiv: divide by zero");
-        }
-        Fixed(c as i32)
+        // off toward zero. A quotient out of range becomes the nearest
+        // number in it.
+        Fixed(((a as f64) / (b as f64) * 65536.0) as i32)
     }
 
     /// The absolute value, as C's `abs`.
@@ -184,9 +180,13 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "FixedDiv: divide by zero")]
-    fn div_stops_where_the_original_does() {
-        let _ = Fixed::MIN.div(Fixed(1));
+    fn div_goes_on_where_the_original_stops() {
+        assert_eq!(Fixed::MIN.div(Fixed(1)), Fixed::MIN);
+        assert_eq!(Fixed::MIN.div(Fixed(-1)), Fixed::MAX);
+        assert_eq!(Fixed::MIN.div(Fixed::ZERO), Fixed::MIN);
+        // The smallest divisor whose quotient fits.
+        assert_eq!(Fixed::MIN.div(Fixed(65535)), Fixed::MIN);
+        assert_eq!(Fixed::MIN.div(Fixed(65537)), Fixed(-2147450880));
     }
 
     /// Two million pseudo-random operand pairs, with the results of

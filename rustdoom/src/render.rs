@@ -27,6 +27,7 @@ use crate::level::{Level, Node, ML_DONTPEGBOTTOM, ML_DONTPEGTOP, ML_MAPPED, NF_S
 use crate::rdata::{PictureLookup, Pictures, RenderData};
 use crate::tables::{
     fine_cosine, fine_sine, fine_tangent, fine_tangent_past_end, slope_div, tan_to_angle, DBITS,
+    SLOPERANGE,
 };
 use crate::wad::{lump_name, Wad, WadError};
 
@@ -782,13 +783,11 @@ impl Renderer {
             std::mem::swap(&mut dx, &mut dy);
         }
 
-        // With the point at the view point the original divides zero by
-        // zero and reads far outside the table. Use the table's end.
-        let slope = if dx.0 == 0 {
-            crate::tables::SLOPERANGE
-        } else {
-            (dy.div(dx).0 >> DBITS) as u32
-        };
+        // At most one, but for two cases in which the original reads far
+        // outside the table: the point is the view point itself, or it
+        // is 32768 units away, which is no positive number. Use the
+        // table's end.
+        let slope = ((dy.div(dx).0 >> DBITS) as u32).min(SLOPERANGE);
         let angle = (tan_to_angle(slope) + ANG90).fine();
 
         // use as cosine
