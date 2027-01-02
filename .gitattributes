@@ -1,0 +1,5 @@
+# The tests compare files byte for byte, and git on Windows would give
+# their lines other ends.
+* text=auto eol=lf
+*.gz binary
+*.wad binary
