@@ -39,7 +39,6 @@ const BTS_SAVESHIFT: u8 = 2;
 
 const DEMOMARKER: u8 = 0x80;
 
-const SAVEGAMESIZE: usize = 0x100000;
 const SAVESTRINGSIZE: usize = 24;
 const VERSIONSIZE: usize = 16;
 const GGSAVED: &str = "game saved.";
@@ -1012,7 +1011,10 @@ impl Game {
                             SoundEvent::ResumeMusic
                         });
                     }
-                    BTS_SAVEGAME => {
+                    // A demo does not save. In the original it does,
+                    // over the game that was saved in the slot it
+                    // names. No demo of the game presses this.
+                    BTS_SAVEGAME if !self.demoplayback => {
                         if self.savedescription.is_empty() {
                             self.savedescription = "NET GAME".to_string();
                         }
@@ -1454,7 +1456,8 @@ impl Game {
     }
 
     /// `G_DoSaveGame`: the file is left in `saved` for whoever runs
-    /// the game to write.
+    /// the game to write. It may be as long as the level makes it: the
+    /// original ends with an error past a megabyte.
     pub fn do_save_game(&mut self) {
         self.action = GameAction::Nothing;
         let Some(world) = self.world.as_mut() else {
@@ -1482,8 +1485,6 @@ impl Game {
 
         // consistancy marker
         save.push(0x1d);
-
-        assert!(save.len() <= SAVEGAMESIZE, "Savegame buffer overrun");
 
         self.saved = Some((self.savegameslot, save));
         self.savedescription.clear();
