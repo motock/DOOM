@@ -9,8 +9,8 @@ publish = false
 [dependencies]
 
 [features]
-# The game in a window. Needs the SDL2 library (and sdl2-config, or
-# pkg-config, to find it).
+# The game in a window. Needs the SDL2 library, which sdl2-config or
+# pkg-config finds, or the variable SDL2_LIB_DIR names.
 sdl2 = []
 # Music in that window, played by the SDL2_mixer library.
 sdl2-mixer = ["sdl2"]

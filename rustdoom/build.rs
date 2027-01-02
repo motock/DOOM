@@ -8,7 +8,7 @@ use std::path::Path;
 
 #[path = "build/library_dirs.rs"]
 mod library_dirs;
-use library_dirs::library_dirs;
+use library_dirs::{library_dirs, named_dir};
 
 const FINALE: [&str; 27] = [
     "E1TEXT",
@@ -270,9 +270,10 @@ fn quit_messages(strings: &[String], english: &[String]) -> String {
     out
 }
 
-/// Tells the linker where SDL2 is, when the window is built: asks
-/// `sdl2-config`, then `pkg-config`, for the `-L` directories. The same
-/// for SDL2_mixer, when that plays the music.
+/// Tells the linker where SDL2 is, when the window is built: in the
+/// directory `SDL2_LIB_DIR`, or else where `sdl2-config`, and then
+/// `pkg-config`, say with `-L`. The same for SDL2_mixer and
+/// `SDL2_MIXER_LIB_DIR`, when that plays the music.
 fn find_sdl2() {
     for name in [
         "PKG_CONFIG_PATH",
@@ -282,27 +283,38 @@ fn find_sdl2() {
         println!("cargo:rerun-if-env-changed={name}");
     }
     if env::var_os("CARGO_FEATURE_SDL2").is_some()
-        && !find_library(&[
-            ("sdl2-config", &["--libs"]),
-            ("pkg-config", &["--libs", "sdl2"]),
-        ])
+        && !find_library(
+            "SDL2_LIB_DIR",
+            &[
+                ("sdl2-config", &["--libs"]),
+                ("pkg-config", &["--libs", "sdl2"]),
+            ],
+        )
     {
         // The linker may know the place by itself, so this goes on.
         println!(
             "cargo:warning=neither sdl2-config nor pkg-config says where SDL2 is; \
-             is it installed?"
+             is it installed? SDL2_LIB_DIR can name its directory"
         );
     }
     if env::var_os("CARGO_FEATURE_SDL2_MIXER").is_some() {
         // It mostly lies beside SDL2, so nothing is said when this does
         // not find it.
-        find_library(&[("pkg-config", &["--libs", "SDL2_mixer"])]);
+        find_library(
+            "SDL2_MIXER_LIB_DIR",
+            &[("pkg-config", &["--libs", "SDL2_mixer"])],
+        );
     }
 }
 
-/// Whether one of the programs knew the library.
-fn find_library(tries: &[(&str, &[&str])]) -> bool {
-    let dirs = library_dirs(tries);
+/// Whether the variable or one of the programs knew the library.
+fn find_library(variable: &str, tries: &[(&str, &[&str])]) -> bool {
+    println!("cargo:rerun-if-env-changed={variable}");
+    let dirs = match named_dir(variable, env::var_os(variable)) {
+        Ok(Some(dir)) => Some(vec![dir]),
+        Ok(None) => library_dirs(tries),
+        Err(err) => panic!("{err}"),
+    };
     for dir in dirs.iter().flatten() {
         println!("cargo:rustc-link-search=native={dir}");
     }
