@@ -431,19 +431,20 @@ impl World {
 
             rtn = true;
             let first = self.level.sectors[s1].lines[0];
-            let s2 = self
-                .get_next_sector(first, s1)
-                .expect("EV_DoDonut: no ring around the pillar");
+            // (Without a ring around the pillar there is nothing to
+            // move. The original reads from address zero on.)
+            let Some(s2) = self.get_next_sector(first, s1) else {
+                continue;
+            };
             for i in 0..self.level.sectors[s2].lines.len() {
                 let l = &self.level.lines[self.level.sectors[s2].lines[i]];
                 // The original means to skip lines with one side too,
-                // but its test for that never holds.
-                if l.backsector == Some(s1) {
-                    continue;
-                }
-                let s3 = l
-                    .backsector
-                    .expect("EV_DoDonut: a line of the ring with one side");
+                // but its test for that never holds, and then it takes
+                // what is at address zero for the sector behind.
+                let s3 = match l.backsector {
+                    Some(s3) if s3 != s1 => s3,
+                    _ => continue,
+                };
                 let (floorpic, floorheight) = {
                     let s = &self.level.sectors[s3];
                     (s.floorpic, s.floorheight)
