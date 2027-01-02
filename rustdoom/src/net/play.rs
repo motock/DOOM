@@ -61,6 +61,22 @@ impl Doom<'_> {
         game.init_new(self.wad, &pictures, start.skill, start.episode, start.map)
     }
 
+    /// Starts a network game in the middle of something else, a demo or
+    /// a game played alone. It is the game that
+    /// [`Doom::start_net_game`] starts with the program: the other
+    /// computers may have started it so.
+    pub fn enter_net_game(&mut self, table: &Table, start: &NetStart) -> Result<(), WadError> {
+        self.start_over();
+        self.start_net_game(table, start)
+    }
+
+    /// Goes back to the title from a network game, or from one that
+    /// could not be started.
+    pub fn leave_net_game(&mut self) {
+        self.start_over();
+        self.start_title();
+    }
+
     /// Runs the tics of a network game that are due, in place of
     /// [`Doom::tick`]; see [`NetGame::try_run_tics`]. When it says
     /// false too, `game.sounds` has what started in the meantime.

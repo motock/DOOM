@@ -231,6 +231,26 @@ impl<'a> Doom<'a> {
         self.game.defered_init_new(skill, episode, map);
     }
 
+    /// Puts a game in place of the one that is there, as it is when the
+    /// program has started. What the settings say stays, and what was
+    /// heard of the old one stops.
+    pub(crate) fn start_over(&mut self) {
+        let new = Game::new(self.game.mode);
+        let old = std::mem::replace(&mut self.game, new);
+        let game = &mut self.game;
+        game.input.controls = old.input.controls;
+        game.hud.show_messages = old.hud.show_messages;
+        game.hud.chat_macros = old.hud.chat_macros;
+        game.set_sfx_volume(self.menu.sfx_volume);
+        if old.paused {
+            game.sounds.push(SoundEvent::ResumeMusic);
+        }
+        game.sounds.push(SoundEvent::StopAll);
+        // These were for the old one.
+        self.events.clear();
+        self.menu.clear_menus();
+    }
+
     /// Plays a demo lump in place of the title, as `-playdemo` does:
     /// the program ends with the demo.
     pub fn play_demo(&mut self, name: &str) -> Result<(), WadError> {
