@@ -88,6 +88,30 @@ FNV-1a hash of what it makes of each song of the WAD. It needs neither
 SDL2 nor SDL2_mixer.
 
 
+A bad network
+
+exchange.sh runs d_net.c with a clock, a network and other players that
+exchange.c makes up: packets get lost, doubled, late and cut short, one
+computer falls silent for a while and then leaves. It prints a line for
+everything d_net.c asks for:
+
+  game <name> <player> <computers> <tics a command> <send tics twice>
+  call <time>      TryRunTics is called, at a time in tics
+  sleep <time>     it has waited, and it is this time now
+  menu             it gave up waiting, for the menu to have a tic
+  events, build <number>     it handles the keys, builds a command
+  send <computer> <bytes>    a packet goes out
+  get <computer> <bytes>, bad <computer>, none
+                   a packet comes in, or one that is none, or nothing
+  tic <number> <commands>    a tic is run, with these commands
+  wait             a pause between two packets that say good bye
+
+The games "key" and "listener" are only the start of one, in which the
+first player tells the others what is played. The output is
+rustdoom/tests/net/exchange.txt, which rustdoom/tests/net_exchange.rs
+and net_setup.rs follow.
+
+
 Two games on one machine
 
   traces/duel.sh [<tics>]
