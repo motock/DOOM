@@ -259,12 +259,12 @@ pub struct World {
     /// The textures of switches, off and on in turn.
     pub switchlist: Vec<i16>,
     /// Switches waiting to pop back out.
-    pub buttonlist: [switch::Button; switch::MAXBUTTONS],
+    pub buttonlist: Vec<switch::Button>,
     /// The lines whose walls scroll.
     pub linespeciallist: Vec<usize>,
     /// The lifts and the ceilings in motion, which a line can stop
     /// and start again.
-    pub activeplats: [Option<ThinkerId>; plats::MAXPLATS],
+    pub activeplats: Vec<Option<ThinkerId>>,
     pub activeceilings: [Option<ThinkerId>; ceiling::MAXCEILINGS],
     /// Set when the level has been left.
     pub exit: Option<spec::Exit>,
@@ -367,9 +367,9 @@ impl World {
             numflats: pictures.flat_count(),
             textureheight: pictures.texture_heights(),
             switchlist: switch::init_switch_list(pictures, settings.mode)?,
-            buttonlist: Default::default(),
+            buttonlist: vec![switch::Button::default(); switch::MAXBUTTONS],
             linespeciallist: Vec::new(),
-            activeplats: [None; plats::MAXPLATS],
+            activeplats: vec![None; plats::MAXPLATS],
             activeceilings: [None; ceiling::MAXCEILINGS],
             exit: None,
             soundtarget: None,
