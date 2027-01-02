@@ -4,6 +4,8 @@
 //! packets of the game itself take over. The C game knows nothing of
 //! this, so such a game is for this one only.
 //!
+//! - [`packet`]: the bytes of the packets
 //! - [`who`]: names of players and WAD files
 
+pub mod packet;
 pub mod who;
