@@ -6,6 +6,10 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
+#[path = "build/library_dirs.rs"]
+mod library_dirs;
+use library_dirs::library_dirs;
+
 const FINALE: [&str; 27] = [
     "E1TEXT",
     "E2TEXT",
@@ -270,32 +274,39 @@ fn quit_messages(strings: &[String], english: &[String]) -> String {
 /// `sdl2-config`, then `pkg-config`, for the `-L` directories. The same
 /// for SDL2_mixer, when that plays the music.
 fn find_sdl2() {
-    if env::var_os("CARGO_FEATURE_SDL2").is_some() {
-        find_library(&[
+    for name in [
+        "PKG_CONFIG_PATH",
+        "PKG_CONFIG_LIBDIR",
+        "PKG_CONFIG_SYSROOT_DIR",
+    ] {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
+    if env::var_os("CARGO_FEATURE_SDL2").is_some()
+        && !find_library(&[
             ("sdl2-config", &["--libs"]),
             ("pkg-config", &["--libs", "sdl2"]),
-        ]);
+        ])
+    {
+        // The linker may know the place by itself, so this goes on.
+        println!(
+            "cargo:warning=neither sdl2-config nor pkg-config says where SDL2 is; \
+             is it installed?"
+        );
     }
     if env::var_os("CARGO_FEATURE_SDL2_MIXER").is_some() {
+        // It mostly lies beside SDL2, so nothing is said when this does
+        // not find it.
         find_library(&[("pkg-config", &["--libs", "SDL2_mixer"])]);
     }
 }
 
-fn find_library(tries: &[(&str, &[&str])]) {
-    for &(program, args) in tries {
-        let Ok(output) = std::process::Command::new(program).args(args).output() else {
-            continue;
-        };
-        if !output.status.success() {
-            continue;
-        }
-        for word in String::from_utf8_lossy(&output.stdout).split_whitespace() {
-            if let Some(dir) = word.strip_prefix("-L") {
-                println!("cargo:rustc-link-search=native={dir}");
-            }
-        }
-        return;
+/// Whether one of the programs knew the library.
+fn find_library(tries: &[(&str, &[&str])]) -> bool {
+    let dirs = library_dirs(tries);
+    for dir in dirs.iter().flatten() {
+        println!("cargo:rustc-link-search=native={dir}");
     }
+    dirs.is_some()
 }
 
 fn main() {
