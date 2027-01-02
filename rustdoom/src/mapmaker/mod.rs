@@ -4,9 +4,11 @@
 //! were not released with it.
 //!
 //! - [`text`]: reads the text
+//! - [`lines`]: makes its areas into lines with sides
 
 use std::fmt;
 
+pub mod lines;
 pub mod text;
 
 /// What is wrong with a text, and where.
@@ -47,5 +49,14 @@ pub struct Point {
 impl fmt::Display for Point {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{},{}", self.x, self.y)
+    }
+}
+
+impl Point {
+    /// On which side of the line from `a` to `b` it is: more than 0 on
+    /// the left, 0 on the line, less on the right. The size is the
+    /// distance times the length of the line.
+    pub(crate) fn side(self, a: Point, b: Point) -> i64 {
+        (b.x - a.x) as i64 * (self.y - a.y) as i64 - (b.y - a.y) as i64 * (self.x - a.x) as i64
     }
 }
