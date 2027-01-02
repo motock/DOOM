@@ -121,6 +121,10 @@ pub trait PictureLookup {
     fn flat_num_for_name(&self, name: &LumpName) -> Result<i32, WadError>;
     /// `R_TextureNumForName`
     fn texture_num_for_name(&self, name: &LumpName) -> Result<i32, WadError>;
+    /// How many flats there are, `numflats` in the original.
+    fn flat_count(&self) -> usize {
+        0
+    }
     /// The height of each texture, `textureheight` in the original.
     fn texture_heights(&self) -> Vec<Fixed> {
         Vec::new()
@@ -362,6 +366,10 @@ pub struct Pictures<'a> {
 }
 
 impl PictureLookup for Pictures<'_> {
+    fn flat_count(&self) -> usize {
+        self.data.numflats as usize
+    }
+
     fn flat_num_for_name(&self, name: &LumpName) -> Result<i32, WadError> {
         let Some(lump) = self.wad.check_num_for_name(&lump_name_str(name)) else {
             return Err(bad(format!(

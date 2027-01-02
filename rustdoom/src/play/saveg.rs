@@ -12,6 +12,8 @@
 //! switches about to pop back and who made the last noise are all
 //! forgotten by a game that is loaded.
 
+use std::ops::RangeInclusive;
+
 use super::ceiling::{Ceiling, CeilingKind};
 use super::doors::{Door, DoorKind};
 use super::floor::{FloorKind, FloorMove};
@@ -24,7 +26,7 @@ use super::World;
 use crate::angle::Angle;
 use crate::fixed::{Fixed, FRACBITS};
 use crate::info::{NUMMOBJTYPES, NUMSPRITES, NUMSTATES};
-use crate::level::MapThing;
+use crate::level::{MapThing, ML_TWOSIDED};
 
 const PLAYER_SIZE: usize = 320;
 const MOBJ_SIZE: usize = 224;
@@ -106,6 +108,20 @@ const PLATS: [PlatKind; 5] = [
     PlatKind::BlazeDWUS,
 ];
 
+/// What may be special about a sector of a level that has started. The
+/// other numbers a map can have are taken away when their lights and
+/// doors are started.
+const SPECIALS: [i16; 7] = [0, 4, 5, 7, 9, 11, 16];
+
+/// How big a number that counts something may be, tics for the most
+/// part. The time of a level is kept in three bytes of the saved game,
+/// so nothing counts further, and nothing that is done with a count
+/// overflows.
+const COUNT: RangeInclusive<i32> = -0x100_0000..=0x100_0000;
+
+/// A level of light.
+const LIGHT: RangeInclusive<i32> = i16::MIN as i32..=i16::MAX as i32;
+
 const PLAYER_STATES: [PlayerState; 3] = [PlayerState::Live, PlayerState::Dead, PlayerState::Reborn];
 
 /// The number the original has for a value of one of its lists.
@@ -142,7 +158,15 @@ impl Record {
     }
 }
 
+fn bad(what: &str, value: impl std::fmt::Display) -> String {
+    format!("the saved game has a bad {what}: {value}")
+}
+
 /// Reads a saved game.
+///
+/// What is read is trusted by the game that goes on with it, so numbers
+/// that stand for something, and those that would overflow, are checked
+/// here. The original takes everything as it is.
 pub struct Reader<'a> {
     data: &'a [u8],
     pub pos: usize,
@@ -170,6 +194,15 @@ impl<'a> Reader<'a> {
             .ok_or("the saved game is cut short")?;
         self.pos += 2;
         Ok(i16::from_le_bytes([bytes[0], bytes[1]]))
+    }
+
+    /// The number of a flat or a texture, of which there are so many.
+    fn picture(&mut self, count: usize, what: &str) -> Result<i16, String> {
+        let value = self.short()?;
+        if value < 0 || value as usize >= count {
+            return Err(bad(what, value));
+        }
+        Ok(value)
     }
 
     /// `PADSAVEP`
@@ -217,7 +250,7 @@ impl Fields<'_> {
     fn below(&self, at: usize, limit: usize, what: &str) -> Result<usize, String> {
         let value = self.i32(at);
         if value < 0 || value as usize >= limit {
-            return Err(format!("the saved game has a bad {what}: {value}"));
+            return Err(bad(what, value));
         }
         Ok(value as usize)
     }
@@ -226,9 +259,18 @@ impl Fields<'_> {
     fn index_below(&self, at: usize, limit: usize, what: &str) -> Result<usize, String> {
         let value = self.index(at);
         if value >= limit as u64 {
-            return Err(format!("the saved game has a bad {what}: {value}"));
+            return Err(bad(what, value));
         }
         Ok(value as usize)
+    }
+
+    /// A number from a range that it has to be in to make sense.
+    fn within(&self, at: usize, range: RangeInclusive<i32>, what: &str) -> Result<i32, String> {
+        let value = self.i32(at);
+        if !range.contains(&value) {
+            return Err(bad(what, value));
+        }
+        Ok(value)
     }
 
     fn one_of<T: Copy>(&self, at: usize, list: &[T], what: &str) -> Result<T, String> {
@@ -637,7 +679,11 @@ impl World {
     /// `P_UnArchivePlayers`, `P_UnArchiveWorld`, `P_UnArchiveThinkers`
     /// and `P_UnArchiveSpecials`: reads what `archive` wrote into a
     /// level that was just started.
+    ///
+    /// After an error the level is not fit to be played.
     pub fn unarchive(&mut self, rd: &mut Reader) -> Result<(), String> {
+        let (numflats, numtextures) = (self.numflats, self.textureheight.len());
+
         // P_UnArchivePlayers
         for i in 0..MAXPLAYERS {
             if self.settings.playeringame[i] {
@@ -652,11 +698,14 @@ impl World {
         for sec in self.level.sectors.iter_mut() {
             sec.floorheight = Fixed::from_int(rd.short()? as i32);
             sec.ceilingheight = Fixed::from_int(rd.short()? as i32);
-            sec.floorpic = rd.short()?;
-            sec.ceilingpic = rd.short()?;
+            sec.floorpic = rd.picture(numflats, "floor")?;
+            sec.ceilingpic = rd.picture(numflats, "ceiling")?;
             sec.lightlevel = rd.short()?;
             // needed?
             sec.special = rd.short()?;
+            if !SPECIALS.contains(&sec.special) {
+                return Err(bad("special sector", sec.special));
+            }
             // needed?
             sec.tag = rd.short()?;
             sec.specialdata = None;
@@ -666,6 +715,9 @@ impl World {
         // do lines
         for li in self.level.lines.iter_mut() {
             li.flags = rd.short()?;
+            if li.flags & ML_TWOSIDED != 0 && li.backsector.is_none() {
+                return Err(bad("line", li.flags));
+            }
             li.special = rd.short()?;
             li.tag = rd.short()?;
             for &side in &li.sidenum {
@@ -675,9 +727,9 @@ impl World {
                 let si = &mut self.level.sides[side as usize];
                 si.textureoffset = Fixed::from_int(rd.short()? as i32);
                 si.rowoffset = Fixed::from_int(rd.short()? as i32);
-                si.toptexture = rd.short()?;
-                si.bottomtexture = rd.short()?;
-                si.midtexture = rd.short()?;
+                si.toptexture = rd.picture(numtextures, "wall")?;
+                si.bottomtexture = rd.picture(numtextures, "wall")?;
+                si.midtexture = rd.picture(numtextures, "wall")?;
             }
         }
 
@@ -733,9 +785,9 @@ impl World {
                         topheight: f.fixed(44),
                         speed: f.fixed(48),
                         crush: f.flag(52),
-                        direction: f.i32(56),
+                        direction: f.within(56, -1..=1, "direction")?,
                         tag: f.i32(60) as i16,
-                        olddirection: f.i32(64),
+                        olddirection: f.within(64, -1..=1, "direction")?,
                     };
                     let id = self.thinkers.add(Think::Ceiling(ceiling));
                     self.level.sectors[ceiling.sector].specialdata = Some(id);
@@ -748,22 +800,35 @@ impl World {
                         sector: f.index_below(32, sectors, "sector")?,
                         topheight: f.fixed(40),
                         speed: f.fixed(44),
-                        direction: f.i32(48),
-                        topwait: f.i32(52),
-                        topcountdown: f.i32(56),
+                        direction: f.within(48, -1..=2, "direction")?,
+                        topwait: f.within(52, COUNT, "wait of a door")?,
+                        topcountdown: f.within(56, COUNT, "wait of a door")?,
                     };
                     let id = self.thinkers.add(Think::Door(door));
                     self.level.sectors[door.sector].specialdata = Some(id);
                 }
                 TC_FLOOR => {
                     let f = rd.record(FLOOR_SIZE)?;
+                    let kind = f.one_of(24, &FLOORS, "kind of floor")?;
+                    // Only these set their sector's floor and special
+                    // when they are done. For the others the original
+                    // leaves what was in the memory before.
+                    let (newspecial, texture) = (f.i32(44) as i16, f.i16(48));
+                    if matches!(kind, FloorKind::LowerAndChange | FloorKind::DonutRaise) {
+                        if !SPECIALS.contains(&newspecial) {
+                            return Err(bad("special sector", newspecial));
+                        }
+                        if texture < 0 || texture as usize >= numflats {
+                            return Err(bad("floor", texture));
+                        }
+                    }
                     let floor = FloorMove {
-                        kind: f.one_of(24, &FLOORS, "kind of floor")?,
+                        kind,
                         crush: f.flag(28),
                         sector: f.index_below(32, sectors, "sector")?,
-                        direction: f.i32(40),
-                        newspecial: f.i32(44) as i16,
-                        texture: f.i16(48),
+                        direction: f.within(40, -1..=1, "direction")?,
+                        newspecial,
+                        texture,
                         floordestheight: f.fixed(52),
                         speed: f.fixed(56),
                     };
@@ -777,8 +842,8 @@ impl World {
                         speed: f.fixed(32),
                         low: f.fixed(36),
                         high: f.fixed(40),
-                        wait: f.i32(44),
-                        count: f.i32(48),
+                        wait: f.within(44, COUNT, "wait of a lift")?,
+                        count: f.within(48, COUNT, "wait of a lift")?,
                         status: f.one_of(52, &PLAT_STATES, "state of a lift")?,
                         oldstatus: f.one_of(56, &PLAT_STATES, "state of a lift")?,
                         crush: f.flag(60),
@@ -796,31 +861,31 @@ impl World {
                     let f = rd.record(FLASH_SIZE)?;
                     self.thinkers.add(Think::LightFlash(LightFlash {
                         sector: f.index_below(24, sectors, "sector")?,
-                        count: f.i32(32),
-                        maxlight: f.i32(36),
-                        minlight: f.i32(40),
-                        maxtime: f.i32(44),
-                        mintime: f.i32(48),
+                        count: f.within(32, COUNT, "time of a light")?,
+                        maxlight: f.within(36, LIGHT, "light")?,
+                        minlight: f.within(40, LIGHT, "light")?,
+                        maxtime: f.within(44, COUNT, "time of a light")?,
+                        mintime: f.within(48, COUNT, "time of a light")?,
                     }));
                 }
                 TC_STROBE => {
                     let f = rd.record(STROBE_SIZE)?;
                     self.thinkers.add(Think::Strobe(Strobe {
                         sector: f.index_below(24, sectors, "sector")?,
-                        count: f.i32(32),
-                        minlight: f.i32(36),
-                        maxlight: f.i32(40),
-                        darktime: f.i32(44),
-                        brighttime: f.i32(48),
+                        count: f.within(32, COUNT, "time of a light")?,
+                        minlight: f.within(36, LIGHT, "light")?,
+                        maxlight: f.within(40, LIGHT, "light")?,
+                        darktime: f.within(44, COUNT, "time of a light")?,
+                        brighttime: f.within(48, COUNT, "time of a light")?,
                     }));
                 }
                 TC_GLOW => {
                     let f = rd.record(GLOW_SIZE)?;
                     self.thinkers.add(Think::Glow(Glow {
                         sector: f.index_below(24, sectors, "sector")?,
-                        minlight: f.i32(32),
-                        maxlight: f.i32(36),
-                        direction: f.i32(40),
+                        minlight: f.within(32, LIGHT, "light")?,
+                        maxlight: f.within(36, LIGHT, "light")?,
+                        direction: f.within(40, -1..=1, "direction")?,
                     }));
                 }
                 tclass => {

@@ -252,6 +252,8 @@ pub struct World {
     pub iquehead: usize,
     pub iquetail: usize,
 
+    /// How many flats there are.
+    pub numflats: usize,
     /// The heights of the textures, for floors that rise by one.
     pub textureheight: Vec<Fixed>,
     /// The textures of switches, off and on in turn.
@@ -362,6 +364,7 @@ impl World {
             itemrespawntime: vec![0; ITEMQUESIZE],
             iquehead: 0,
             iquetail: 0,
+            numflats: pictures.flat_count(),
             textureheight: pictures.texture_heights(),
             switchlist: switch::init_switch_list(pictures, settings.mode)?,
             buttonlist: Default::default(),
