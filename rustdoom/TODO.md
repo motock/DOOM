@@ -24,7 +24,8 @@ port plan; they are for afterwards, or for when one looks like fun.
 The simulation plays DEMO1 about 650 times faster than real time, so
 only the renderer has anything to gain.
 
-- [ ] A benchmark first: frames a second of a `-timedemo`.
+- [x] A benchmark first: frames a second of a demo, with
+      `rustdoom timedemo`.
 - [ ] Draw walls in parallel by screen column.
 - [ ] SIMD for the spans of floors and ceilings.
 - [ ] Fewer allocations per frame in the renderer.

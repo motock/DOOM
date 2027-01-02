@@ -411,6 +411,7 @@ There is a small tool for looking into WAD files:
     cargo run --bin rustdoom -- map doom1.wad E1M1
     cargo run --bin rustdoom -- shot doom1.wad E1M1 e1m1.ppm
     cargo run --bin rustdoom -- trace doom1.wad DEMO1
+    cargo run --release --bin rustdoom -- timedemo doom1.wad DEMO1
 
 `shot` draws the player's view, with things and weapon, into a picture
 file: at the start of a map, or at the end of a demo when given a demo
@@ -419,6 +420,9 @@ lump such as DEMO1.
 the C game's `-trace`, to compare with the files in `../traces`.
 `map`, `shot` and `trace` take `-file maps.wad...` at their end, as the
 game does.
+`timedemo` plays a demo as fast as it goes, draws a frame for each tic,
+and tells how many frames that were a second. To compare the speed of
+two versions, build both with `--release` and run it a few times.
 
 ## Conventions
 
