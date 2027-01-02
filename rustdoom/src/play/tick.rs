@@ -52,6 +52,7 @@ impl World {
     /// `P_Ticker`: runs one tic of the level. The commands of the
     /// players are taken from `players[..].cmd`.
     pub fn ticker(&mut self) {
+        self.teleported.clear();
         self.release_removed_things();
 
         for i in 0..MAXPLAYERS {

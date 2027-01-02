@@ -77,6 +77,7 @@ impl World {
             t.momx = Fixed::ZERO;
             t.momy = Fixed::ZERO;
             t.momz = Fixed::ZERO;
+            self.teleported.push(thing);
             return true;
         }
         false
