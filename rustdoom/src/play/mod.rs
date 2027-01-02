@@ -397,7 +397,8 @@ impl World {
 
         world.line_validcount = vec![0; world.level.lines.len()];
 
-        world.load_things();
+        world.load_things()?;
+        world.check_starts()?;
 
         // if deathmatch, randomly spawn the active players
         if settings.deathmatch != 0 {
@@ -410,13 +411,13 @@ impl World {
         }
 
         // set up world state
-        world.spawn_specials();
+        world.spawn_specials()?;
 
         Ok(world)
     }
 
     /// `P_LoadThings`: spawns the things of the map.
-    fn load_things(&mut self) {
+    fn load_things(&mut self) -> Result<(), WadError> {
         let things = self.level.things.clone();
         for mthing in &things {
             // Do not spawn cool, new monsters if !commercial.
@@ -428,8 +429,9 @@ impl World {
                 break;
             }
 
-            self.spawn_map_thing(mthing);
+            self.spawn_map_thing(mthing)?;
         }
+        Ok(())
     }
 
     /// `P_SetThingPosition`: links a thing into both a block and a
@@ -685,13 +687,13 @@ impl World {
 
     /// `P_SpawnMapThing`: the fields of the map thing should already be
     /// in host byte order.
-    pub fn spawn_map_thing(&mut self, mthing: &MapThing) {
+    pub fn spawn_map_thing(&mut self, mthing: &MapThing) -> Result<(), WadError> {
         // count deathmatch start positions
         if mthing.kind == 11 {
             if self.deathmatchstarts.len() < 10 {
                 self.deathmatchstarts.push(*mthing);
             }
-            return;
+            return Ok(());
         }
 
         // check for players specially
@@ -704,12 +706,12 @@ impl World {
                     self.spawn_player(mthing);
                 }
             }
-            return;
+            return Ok(());
         }
 
         // check for apropriate skill level
         if !self.settings.netgame && mthing.options & 16 != 0 {
-            return;
+            return Ok(());
         }
 
         let bit = match self.settings.skill {
@@ -719,7 +721,7 @@ impl World {
         };
 
         if mthing.options & bit == 0 {
-            return;
+            return Ok(());
         }
 
         // find which type to spawn
@@ -727,20 +729,20 @@ impl World {
             .iter()
             .position(|info| mthing.kind as i32 == info.doomednum)
         else {
-            panic!(
+            return Err(WadError::BadLump(format!(
                 "P_SpawnMapThing: Unknown type {} at ({}, {})",
                 mthing.kind, mthing.x, mthing.y
-            );
+            )));
         };
 
         // don't spawn keycards and players in deathmatch
         if self.settings.deathmatch != 0 && MOBJINFO[i].flags & MF_NOTDMATCH != 0 {
-            return;
+            return Ok(());
         }
 
         // don't spawn any monsters if -nomonsters
         if self.settings.nomonsters && (i == MT_SKULL || MOBJINFO[i].flags & MF_COUNTKILL != 0) {
-            return;
+            return Ok(());
         }
 
         // spawn it
@@ -772,6 +774,7 @@ impl World {
         if mthing.options & MTF_AMBUSH != 0 {
             mobj.flags |= MF_AMBUSH;
         }
+        Ok(())
     }
 
     /// The hash the C game writes with `-trace`: every thing in

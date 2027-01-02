@@ -10,11 +10,35 @@ use crate::info::{MT_TFOG, SFX_TELEPT};
 use crate::level::MapThing;
 use crate::render::point_in_subsector;
 use crate::tables::{fine_cosine, fine_sine};
+use crate::wad::WadError;
 
 /// How many bodies of players stay lying around.
 pub const BODYQUESIZE: usize = 32;
 
 impl World {
+    /// A map has a start for every player in the game, and four spots
+    /// for a deathmatch. The original stops with an error when spots
+    /// are missing, and follows a null pointer, the body of the player,
+    /// when a start is.
+    pub(super) fn check_starts(&self) -> Result<(), WadError> {
+        for (i, start) in self.playerstarts.iter().enumerate() {
+            if self.settings.playeringame[i] && start.is_none() {
+                return Err(WadError::BadLump(format!(
+                    "the map has no start for player {}",
+                    i + 1
+                )));
+            }
+        }
+
+        let selections = self.deathmatchstarts.len();
+        if self.settings.deathmatch != 0 && selections < 4 {
+            return Err(WadError::BadLump(format!(
+                "Only {selections} deathmatch spots, 4 required"
+            )));
+        }
+        Ok(())
+    }
+
     /// `G_CheckSpot`: returns false if the player cannot be respawned
     /// at the given mapthing_t spot because something is occupying it
     pub fn check_spot(&mut self, playernum: usize, mthing: &MapThing) -> bool {
@@ -73,10 +97,6 @@ impl World {
     /// death match spots. Called at level load and each death.
     pub fn deathmatch_spawn_player(&mut self, playernum: usize) {
         let selections = self.deathmatchstarts.len();
-        assert!(
-            selections >= 4,
-            "Only {selections} deathmatch spots, 4 required"
-        );
 
         for _ in 0..20 {
             let i = self.rng.p_random() as usize % selections;
