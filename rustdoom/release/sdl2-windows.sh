@@ -20,13 +20,27 @@ fi
 mkdir -p "$1"
 cd "$1"
 
+# extract <zip> <directory>: Git for Windows has no unzip, but the
+# runners have 7-Zip and Windows has a tar that reads zip files.
+extract() {
+    if command -v unzip >/dev/null; then
+        unzip -q "$1" -d "$2"
+    elif command -v 7z >/dev/null; then
+        7z x -bso0 -bsp0 "-o$2" "$1"
+    else
+        "${SYSTEMROOT:-/c/Windows}/System32/tar.exe" -xf "$1" -C "$2"
+    fi
+}
+
 # get <library> <file> <SHA-256> <address>
 get() {
     curl -sSfL --retry 3 -o "$2" "$4/$2"
     echo "$3  $2" | sha256sum -c -
-    unzip -q -o -j "$2" "*/lib/x64/$1.lib" "*/lib/x64/$1.dll" "$1-*/LICENSE.txt"
-    mv LICENSE.txt "LICENSE-$1.txt"
-    rm "$2"
+    mkdir unpacked
+    extract "$2" unpacked
+    cp unpacked/*/lib/x64/"$1".lib unpacked/*/lib/x64/"$1".dll .
+    cp unpacked/*/LICENSE.txt "LICENSE-$1.txt"
+    rm -r unpacked "$2"
 }
 
 GITHUB=https://github.com/libsdl-org
