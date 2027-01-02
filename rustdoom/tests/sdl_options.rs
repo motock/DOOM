@@ -106,3 +106,13 @@ fn a_demo_does_not_play_over_the_network() {
     let line = "-net 1 one -playdemo DEMO1";
     assert_eq!(refusal(line), "-playdemo and -net do not go together");
 }
+
+#[test]
+fn the_readme_names_every_option_of_a_network_game() {
+    let readme = include_str!("../README.md");
+    for option in options::NET_OPTIONS {
+        assert!(readme.contains(&format!("`{option}")), "{option}");
+    }
+    let port = NetOptions::default().port;
+    assert!(readme.contains(&format!("UDP port than {port}")));
+}

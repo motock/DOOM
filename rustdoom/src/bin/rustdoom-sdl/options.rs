@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use rustdoom::net::udp::DOOMPORT;
 
 /// What only a network game can be started with.
-const NET_OPTIONS: [&str; 7] = [
+pub const NET_OPTIONS: [&str; 7] = [
     "-port",
     "-dup",
     "-extratic",
