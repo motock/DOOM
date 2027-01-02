@@ -9,6 +9,7 @@ pub mod saved;
 pub mod scenario;
 pub mod spoil;
 pub mod views;
+pub mod walk;
 pub mod wires;
 
 use std::path::PathBuf;
