@@ -103,21 +103,11 @@ impl Party {
         }
     }
 
-    /// Plays the demo and compares it with the C game's trace. `look` is
-    /// given the game after each tic, to check that what the party is
+    /// Plays the demo and compares its trace with the C game's. `look`
+    /// is given the game after each tic, to check that what the party is
     /// for did happen.
-    ///
-    /// With `RUSTDOOM_TRACES` set to the directory that
-    /// `traces/record.sh` wrote to, it compares every tic with the whole
-    /// trace there, and prints the sums of that.
     pub fn check(&self, mut look: impl FnMut(&Game)) {
         self.write_out();
-        let theirs = std::env::var_os("RUSTDOOM_TRACES").map(|dir| {
-            let file = std::path::Path::new(&dir).join(format!("{}.txt", self.name));
-            std::fs::read_to_string(&file).unwrap()
-        });
-        let theirs: Option<Vec<&str>> = theirs.as_ref().map(|trace| trace.lines().collect());
-
         let mut wad = Wad::new();
         wad.add_wad(self.wad_bytes(), "the changed doom1.wad")
             .unwrap();
@@ -131,35 +121,69 @@ impl Party {
         game.defered_play_demo(self.demo_lump());
 
         let idle = [TicCmd::default(); MAXPLAYERS];
-        let mut trace = Vec::new();
+        let mut trace = Comparison::new(self.name);
         while !game.quit {
             let gametic = game.gametic;
             game.ticker(&wad, &pictures, &idle).unwrap();
             if game.state == GameState::Level && game.demoplayback {
-                let line = game.world.as_ref().unwrap().trace_line(gametic);
-                if let Some(theirs) = &theirs {
-                    assert_eq!(line, theirs[trace.len()], "{}", self.name);
-                }
-                trace.push(line);
+                trace.line(game.world.as_ref().unwrap().trace_line(gametic));
                 look(&game);
             }
         }
-        if let Some(theirs) = &theirs {
-            assert_eq!(trace.len(), theirs.len(), "{}", self.name);
-            println!("{}: {:#010x?}", self.name, sums(theirs));
+        trace.end(self.sums);
+    }
+}
+
+/// The lines of a game, compared with those of the C game.
+///
+/// With `RUSTDOOM_TRACES` set to the directory that `traces/record.sh`
+/// wrote to, every line is compared with the file there, and the sums of
+/// that are printed. Otherwise only the sums are compared.
+pub struct Comparison {
+    name: &'static str,
+    ours: Vec<String>,
+    theirs: Option<String>,
+}
+
+impl Comparison {
+    pub fn new(name: &'static str) -> Comparison {
+        let theirs = std::env::var_os("RUSTDOOM_TRACES").map(|dir| {
+            let file = std::path::Path::new(&dir).join(format!("{name}.txt"));
+            std::fs::read_to_string(&file).unwrap()
+        });
+        Comparison {
+            name,
+            ours: Vec::new(),
+            theirs,
+        }
+    }
+
+    /// An empty line is one that can not be compared.
+    pub fn line(&mut self, line: String) {
+        self.ours.push(line);
+    }
+
+    /// `sums` are those of the C game's lines.
+    pub fn end(self, sums: &[u32]) {
+        if let Some(theirs) = self.theirs {
+            for (ours, theirs) in self.ours.iter().zip(theirs.lines()) {
+                if !ours.is_empty() {
+                    assert_eq!(ours, theirs, "{}", self.name);
+                }
+            }
+            assert_eq!(self.ours.len(), theirs.lines().count(), "{}", self.name);
+            println!("{}: {:#010x?}", self.name, sums_of(&self.ours));
         } else if std::env::var_os("RUSTDOOM_SCENARIO_OUT").is_none() {
-            let trace: Vec<&str> = trace.iter().map(String::as_str).collect();
-            assert_eq!(sums(&trace), self.sums, "{}: sums", self.name);
+            assert_eq!(sums_of(&self.ours), sums, "{}: sums", self.name);
         }
     }
 }
 
-/// FNV-1a of the lines of the trace, up to every ten seconds and then
-/// up to the end.
-fn sums(trace: &[&str]) -> Vec<u32> {
+/// FNV-1a of the lines up to every ten seconds and then up to the end.
+fn sums_of(lines: &[String]) -> Vec<u32> {
     let mut hash: u32 = 2166136261;
     let mut sums = Vec::new();
-    for ten_seconds in trace.chunks(350) {
+    for ten_seconds in lines.chunks(350) {
         for byte in ten_seconds
             .iter()
             .flat_map(|line| line.bytes().chain([b'\n']))
