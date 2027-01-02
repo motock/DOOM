@@ -24,6 +24,8 @@ jobs:
           done
       # What the C game puts on the wire, which the Rust game has to match.
       - run: traces/packet.sh | cmp - rustdoom/tests/net/packets.txt
+      # What it does when packets get lost.
+      - run: traces/exchange.sh | cmp - rustdoom/tests/net/exchange.txt
       # Two C games over UDP have to stay the same in every tic.
       - run: traces/duel.sh
       # The tally of a team comes when it leaves a level.
