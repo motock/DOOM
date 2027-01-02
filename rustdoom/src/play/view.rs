@@ -67,6 +67,8 @@ impl World {
                 .collect(),
             weapon_light: self.level.sectors[sector].lightlevel as i32,
             weapon_shadow: invisibility > 4 * 32 || invisibility & 8 != 0,
+            heights: Vec::new(),
+            offsets: Vec::new(),
         }
     }
 }

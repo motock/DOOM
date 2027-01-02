@@ -21,8 +21,10 @@
 //! own for it (`R_DrawColumnLow` and the like); here the same ones
 //! draw a column `Renderer::pixels` wide.
 
+mod between;
 mod things;
 
+use between::{sector_view, texture_offset};
 pub use things::{Scene, ThingView, WeaponView};
 
 use crate::angle::{Angle, ANG180, ANG270, ANG90, ANGLETOFINESHIFT, FINEANGLES};
@@ -484,27 +486,6 @@ const CHECKCOORD: [[usize; 4]; 12] = [
     [2, 1, 3, 0],
     [0, 0, 0, 0],
 ];
-
-/// What the renderer reads of a sector.
-#[derive(Copy, Clone)]
-struct SectorView {
-    floorheight: Fixed,
-    ceilingheight: Fixed,
-    floorpic: i32,
-    ceilingpic: i32,
-    lightlevel: i32,
-}
-
-fn sector_view(level: &Level, sector: usize) -> SectorView {
-    let s = &level.sectors[sector];
-    SectorView {
-        floorheight: s.floorheight,
-        ceilingheight: s.ceilingheight,
-        floorpic: s.floorpic as i32,
-        ceilingpic: s.ceilingpic as i32,
-        lightlevel: s.lightlevel as i32,
-    }
-}
 
 impl Renderer {
     /// `R_Init`, less the loading of the data: sets up a full size view
@@ -1099,8 +1080,8 @@ impl Renderer {
             // Single sided line?
             None => true,
             Some(backsector) => {
-                let back = sector_view(cx.level, backsector);
-                let front = sector_view(cx.level, self.frontsector);
+                let back = sector_view(cx, backsector);
+                let front = sector_view(cx, self.frontsector);
 
                 if back.ceilingheight <= front.floorheight
                     || back.floorheight >= front.ceilingheight
@@ -1205,7 +1186,7 @@ impl Renderer {
         self.frontsector = sub.sector;
         let count = sub.numlines as i32;
         let firstline = sub.firstline as i32;
-        let front = sector_view(cx.level, self.frontsector);
+        let front = sector_view(cx, self.frontsector);
 
         self.floorplane = if front.floorheight < self.viewz {
             Some(self.find_plane(front.floorheight, front.floorpic, front.lightlevel))
@@ -1306,8 +1287,8 @@ impl Renderer {
         let seg = cx.level.segs[self.curline].clone();
         let side = cx.level.sides[seg.sidedef].clone();
         let v1 = cx.level.vertexes[seg.v1];
-        let front = sector_view(cx.level, self.frontsector);
-        let back = self.backsector.map(|sector| sector_view(cx.level, sector));
+        let front = sector_view(cx, self.frontsector);
+        let back = self.backsector.map(|sector| sector_view(cx, sector));
 
         // mark the segment as visible for auto map
         cx.level.lines[seg.linedef].flags |= ML_MAPPED;
@@ -1514,7 +1495,7 @@ impl Renderer {
                 self.rw_offset = -self.rw_offset;
             }
 
-            self.rw_offset += side.textureoffset + seg.offset;
+            self.rw_offset += texture_offset(cx, seg.sidedef) + seg.offset;
             self.rw_centerangle = ANG90 + self.viewangle - self.rw_normalangle;
 
             // calculate light table
@@ -1777,9 +1758,9 @@ impl Renderer {
         let side = cx.level.sides[seg.sidedef].clone();
         self.frontsector = seg.frontsector;
         self.backsector = seg.backsector;
-        let front = sector_view(cx.level, self.frontsector);
+        let front = sector_view(cx, self.frontsector);
         let back = sector_view(
-            cx.level,
+            cx,
             seg.backsector.expect("a see-through wall has two sides"),
         );
         let texnum = cx.data.texturetranslation[side.midtexture as usize];
