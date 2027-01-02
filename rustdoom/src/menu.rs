@@ -25,6 +25,9 @@ mod text {
 }
 use text::*;
 
+/// Not one of the original's, which has nothing to say here.
+const LOADFAILED: &str = "the game could not be loaded!\n\npress a key.";
+
 pub const KEY_ESCAPE: usize = 27;
 pub const KEY_ENTER: usize = 13;
 pub const KEY_BACKSPACE: usize = 127;
@@ -653,6 +656,12 @@ impl Menu {
             game.load_game(save);
         }
         self.clear_menus();
+    }
+
+    /// Says that the game that was selected is not loaded. Unlike a
+    /// message to the player this is seen without a game too.
+    pub fn load_failed(&mut self) {
+        self.start_message(LOADFAILED.to_string(), Answer::None, false);
     }
 
     /// `M_LoadGame`: selected from DOOM menu
