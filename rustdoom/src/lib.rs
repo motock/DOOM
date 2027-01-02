@@ -17,6 +17,7 @@
 //! - [`bbox`]: bounding boxes (`m_bbox.c`)
 //! - [`info`]: the tables of states and kinds of things (`info.c`)
 //! - [`wad`]: reading WAD files (`w_wad.c`)
+//! - [`addons`]: maps from other WAD files (`-file` in `d_main.c`)
 //! - [`rdata`]: wall textures, flats and light tables (`r_data.c`)
 //! - [`level`]: loading a map (`p_setup.c`)
 //! - [`play`]: the play simulation, everything that happens in a
@@ -39,6 +40,7 @@
 //!   screens (`v_video.c`, `f_wipe.c`)
 //! - [`doom`]: a tic and a frame of everything (`d_main.c`)
 
+pub mod addons;
 pub mod angle;
 pub mod automap;
 pub mod bbox;

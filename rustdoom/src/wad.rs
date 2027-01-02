@@ -176,6 +176,16 @@ impl Wad {
         Ok(())
     }
 
+    /// Puts the lumps of other files after those already there, which is
+    /// what adding those files one by one does.
+    pub(crate) fn append(&mut self, mut other: Wad) {
+        for lump in &mut other.lumps {
+            lump.file += self.files.len();
+        }
+        self.files.append(&mut other.files);
+        self.lumps.append(&mut other.lumps);
+    }
+
     /// A number that tells one set of files from another: FNV-1a over
     /// the name, the place and the length of every lump. What is in the
     /// lumps is not looked at.
