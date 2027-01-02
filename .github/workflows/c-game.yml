@@ -1,0 +1,24 @@
+name: c-game
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  traces:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      # Builds the C game and plays its demos: the Rust tests compare
+      # with these traces, so they must be what the C game writes.
+      - run: traces/record.sh "$RUNNER_TEMP/traces"
+      - run: |
+          for n in 1 2 3; do
+            gunzip -c traces/doom1-demo$n.txt.gz | cmp - "$RUNNER_TEMP/traces/demo$n.txt"
+          done
