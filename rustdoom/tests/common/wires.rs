@@ -102,7 +102,7 @@ pub struct Computer<'a> {
 }
 
 /// A game and its trace.
-struct Traced<'a, 'b>(&'b mut Doom<'a>, &'b mut Vec<String>);
+pub struct Traced<'a, 'b>(pub &'b mut Doom<'a>, pub &'b mut Vec<String>);
 
 impl Tics for Traced<'_, '_> {
     fn gametic(&self) -> i32 {

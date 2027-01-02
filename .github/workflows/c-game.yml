@@ -30,3 +30,14 @@ jobs:
       - run: traces/duel.sh
       # The tally of a team comes when it leaves a level.
       - run: traces/tally.sh
+      # And the Rust game has to play with the C game.
+      - run: traces/cgame.sh "$RUNNER_TEMP/cgame"
+      - run: rustup show active-toolchain || rustup toolchain install
+        working-directory: rustdoom
+      # Against the real clock and never yet run on a runner: it tells,
+      # and does not stop a merge, until it has proved steady here.
+      - run: cargo test --test net_interop -- --ignored --test-threads 1
+        continue-on-error: true
+        working-directory: rustdoom
+        env:
+          DOOM_C_GAME: ${{ runner.temp }}/cgame/doom
