@@ -46,7 +46,8 @@ pub struct WeaponView {
     pub sy: Fixed,
 }
 
-/// What there is to draw in a map besides the map.
+/// What there is to draw in a map besides the map, and where the parts
+/// of the map are that move.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Scene {
     /// For each sector, the things in it, in the order of its list.
@@ -58,6 +59,13 @@ pub struct Scene {
     /// The player is hard to see (`pw_invisibility`), and so is the
     /// weapon.
     pub weapon_shadow: bool,
+    /// For each sector, the heights its floor and its ceiling are drawn
+    /// at, for a frame between two tics. Empty when they are drawn
+    /// where the level has them.
+    pub heights: Vec<(Fixed, Fixed)>,
+    /// For each side, how far its textures are moved along the wall: the
+    /// same for walls that scroll.
+    pub offsets: Vec<Fixed>,
 }
 
 /// One frame of a sprite (`spriteframe_t`): a patch for each of eight
