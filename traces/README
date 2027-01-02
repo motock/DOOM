@@ -59,6 +59,11 @@ and writes these traces there. It needs what building the game needs.
   shot.pcx
       the picture of the screen at tic 100 of demo1.
       rustdoom/tests/screen_shot.rs has its length and hash
+  detail.txt
+      demo1 drawn in low detail, in views of several sizes: a hash of
+      each frame. The same as rustdoom/tests/demos/detail1.txt, but for
+      the frame before tic 2881: there the game draws a pixel from
+      memory behind a picture, which is not the same in every build
 
 What is done to the game in flow.txt and those after it is in script.c,
 and the sounds are written by sound.c. Neither is part of the game.
