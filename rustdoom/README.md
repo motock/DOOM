@@ -423,6 +423,88 @@ game does.
 `timedemo` plays a demo as fast as it goes, draws a frame for each tic,
 and tells how many frames that were a second. To compare the speed of
 two versions, build both with `--release` and run it a few times.
+`compile` makes a map out of a text, as the next section tells.
+
+## Writing a map
+
+    cargo run --bin rustdoom -- compile doom1.wad arena.txt arena.wad
+
+reads a text that describes a map and writes a WAD file with it, for
+`-file`. The WAD file of the game is needed for the names and sizes of its
+pictures. The same text gives the same file, byte for byte. This is a room
+with a pit of slime:
+
+    # Everything behind this sign is for the reader.
+    map E1M1
+
+    sector hall
+    floor 0 FLOOR4_8
+    ceiling 128 CEIL3_5
+    light 176
+    wall STARTAN3
+    step BROWN1
+    area 0,0 0,512 512,512 512,0
+    hole 128,128 128,256 256,256 256,128
+
+    sector pit like hall
+    floor -24 NUKAGE1
+    special 7
+    area 128,128 128,256 256,256 256,128
+
+    thing player1 64,64 90
+    thing player2 64,448
+    thing player3 448,448 180
+    thing player4 448,64 180
+    thing deathmatch 64,320
+    thing deathmatch 320,448 270
+    thing deathmatch 448,192 180
+    thing deathmatch 320,64 90
+    thing shotgun 384,384
+
+There is one thing to a line. Places are `x,y`, in whole numbers up to
+8192 either way, and north is up. A player is 32 wide and 56 high, climbs
+steps of 24, and falls as far as he likes.
+
+- `map` is the map of the game that it takes the place of.
+- `sector` begins a part of the map with one floor and one ceiling. The
+  lines up to the next one are about it. `like` another sector takes all
+  from that one but its tag and its areas.
+- `floor` and `ceiling` have a height and a flat. The flat `F_SKY1` is the
+  sky.
+- `light` goes from 0 to 255, and is 160 if it is not said.
+- `wall` is the texture where there is nothing behind the edge of the
+  sector, `step` that of the wall up to a higher floor behind it, `top`
+  that down to a lower ceiling. Without them those are as `wall`.
+- `area` has the corners of the sector, one after another, either way
+  round, and `hole` those of a part that is not in it. Both can come more
+  than once. Nothing is in a hole unless another sector has its area
+  there: it is a pillar.
+- `special` is what the sector does to those in it, by its number in
+  `p_spec.c` (7 is slime that hurts, 9 a secret), and `tag` a name for the
+  lines that move it or lead to it.
+- `line` says something more of the walls from one place to another, seen
+  with the wall on the right of those who walk so: `texture` for another
+  one, `offset x,y` to push it, `block` to let nobody through, and
+  `special number tag`, or `-` for no tag, by the numbers in `p_spec.c`
+  and `p_switch.c`. 88 is a lift that comes down when one walks over the
+  line, 62 one that is used, 97 a teleporter. The last two work only from
+  the right side of the line.
+- `thing` has a name, a place, and the direction it looks in: 0 is east,
+  90 north. The names are in `src/mapmaker/things.rs`. A `teleport` is
+  where one comes out who walks over a line with special 97; it stands in
+  the sector with the tag of the line.
+
+Where the edges of two sectors lie on each other one can go through, and
+corners may lie anywhere on the edges of others. Textures go on from one
+wall to the next along an edge, and start at the ceiling, but those of
+sectors with a tag move with them. A map needs the four starts `player1`
+to `player4` and 4 to 10 things `deathmatch`.
+
+What the game can not do is refused, with the number of the line: areas
+that cross, lie on each other or are not closed, pictures the game does
+not have, a texture that is not high enough for its wall, and things
+outside. Since there is one floor at every place, nothing can be above
+another room. Whether a map is any good is not looked at.
 
 ## Conventions
 

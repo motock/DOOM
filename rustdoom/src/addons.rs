@@ -103,3 +103,14 @@ pub fn add_map_data(
     game.append(file.wad);
     Ok(())
 }
+
+/// Says what is wrong with a file, and adds nothing.
+pub fn check_map_data(
+    game: &Wad,
+    pictures: &RenderData,
+    mode: GameMode,
+    data: Vec<u8>,
+    shown: &str,
+) -> Result<(), WadError> {
+    MapFile::new(data, shown, game, pictures, mode).map(|_| ())
+}

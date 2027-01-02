@@ -13,6 +13,8 @@
 //!                                      play a demo as fast as it goes,
 //!                                      draw a frame for each tic, and
 //!                                      tell how many that were a second
+//!     rustdoom compile doom1.wad arena.txt arena.wad
+//!                                      make a map out of a text
 //!
 //! `-file maps.wad...` at the end of `map`, `shot` and `trace` adds the maps of
 //! other WAD files, which take the place of the game's.
@@ -24,6 +26,7 @@ use std::time::Instant;
 use rustdoom::addons::add_maps;
 use rustdoom::doom::Doom;
 use rustdoom::level::{map_numbers, Level};
+use rustdoom::mapmaker;
 use rustdoom::play::demo::Demo;
 use rustdoom::play::{GameMode, GameSettings, Skill, World};
 use rustdoom::rdata::{Pictures, RenderData};
@@ -36,6 +39,7 @@ fn usage() -> ExitCode {
     eprintln!("       rustdoom shot <file.wad> <map name or demo lump> <picture.ppm>");
     eprintln!("       rustdoom trace <file.wad> <demo lump, such as DEMO1>");
     eprintln!("       rustdoom timedemo <file.wad> <demo lump>");
+    eprintln!("       rustdoom compile <file.wad> <map.txt> <map.wad>");
     eprintln!("map, shot and trace may end in: -file <maps.wad>...");
     ExitCode::from(2)
 }
@@ -219,6 +223,16 @@ fn shot(path: &str, name: &str, out: &str, files: &[&str]) -> Result<(), WadErro
         .map_err(|err| WadError::BadLump(format!("could not write {out}: {err}")))
 }
 
+/// Makes a file with a map out of a text, with the pictures of a game.
+fn compile(path: &str, text: &str, out: &str) -> Result<(), WadError> {
+    let wad = open(path, &[])?;
+    let source = std::fs::read_to_string(text).map_err(|err| WadError::Io(text.into(), err))?;
+    let map = mapmaker::compile(&source, &wad, &RenderData::new(&wad)?, game_mode(&wad))
+        .map_err(|err| WadError::BadLump(format!("{text}: {err}")))?;
+    std::fs::write(out, map)
+        .map_err(|err| WadError::BadLump(format!("could not write {out}: {err}")))
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -232,6 +246,7 @@ fn main() -> ExitCode {
 
     let result = match *args {
         ["lumps", path] if files.is_empty() => lumps(path),
+        ["compile", path, text, out] if files.is_empty() => compile(path, text, out),
         ["map", path, name] => map(path, name, files),
         ["shot", path, name, out] => shot(path, name, out, files),
         ["trace", path, name] => trace(path, name, files),
