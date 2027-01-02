@@ -136,6 +136,20 @@ When a game can not be saved, a message says so and the play goes on;
 the file that was there before stays. A demo that is seen by a player
 who is not in it is not played.
 
+Files that are not what they should be do not stop the program in the
+middle. A map, a texture or a light table that does not fit together is
+an error when it is loaded, a picture that is cut short is drawn as far
+as it goes, and when a saved game can not be loaded a message says so
+and the game before it goes on. Where the original reads past the end
+of something and lives, the code has a comment that says what is done
+here instead. A demo can not save over the player's games, as it can in
+the original.
+
+The original also gives up, or leaves something out, when a scene or a
+level has too much in it: 128 floors and ceilings, 256 walls, 128
+things, 30 lifts, 16 switches, a saved game of a megabyte. Here these
+limits are gone.
+
 The shareware game is complete, for one player on one computer. Still
 to come: the monsters of DOOM II, its other maps and those of the
 registered game checked against the C game, add-on WADs, and network
@@ -150,6 +164,12 @@ Most tests need the shareware `doom1.wad` (version 1.9, 4196020
 bytes). The repository has it in `../linuxdoom-1.10`. The tests look in
 the directory named by `DOOMWADDIR`, then here, one directory up and
 in `../linuxdoom-1.10`, and fail when it is in none of them.
+
+`tests/fuzz.rs` spoils maps, pictures, saved games and demos, a few of
+each every time. After a change to the code that reads them, let it try
+thousands, which takes minutes:
+
+    cargo test --test fuzz -- --ignored
 
 ## Playing
 
