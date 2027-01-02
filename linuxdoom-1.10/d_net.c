@@ -276,6 +276,10 @@ void GetPackets (void)
 			
 	netconsole = netbuffer->player & ~PL_DRONE;
 	netnode = doomcom->remotenode;
+
+	// There is no such player to keep anything for.
+	if (netconsole >= MAXPLAYERS)
+	    continue;
 	
 	// to save bytes, only the low byte of tic numbers are sent
 	// Figure out what the rest of the bytes are

@@ -22,3 +22,5 @@ jobs:
           for n in 1 2 3; do
             gunzip -c traces/doom1-demo$n.txt.gz | cmp - "$RUNNER_TEMP/traces/demo$n.txt"
           done
+      # What the C game puts on the wire, which the Rust game has to match.
+      - run: traces/packet.sh | cmp - rustdoom/tests/net/packets.txt

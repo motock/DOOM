@@ -1,0 +1,11 @@
+send 2000000023476e00
+send 0000000000c8000132d8fb0012346181
+send 40000000faff030c32d8fb001234618129e0fc2c0123628220e8fd58f012638317f0fe84df0164840ef8ffb0cdf06585050000dcbcdf6686fc080208abce6787f31003349abd6888ea18046089ac6989e120058c789b6a8ad82806b8678a6b8bcf3007e456796c8c
+send 8000000000000200
+get two tics, node 1 length 24: 40000000 4 5 6 2 | 8 9 2571 3085 14 15 | 16 17 4627 5141 22 23
+get nothing but a header, node 1 length 8: 40000000 4 5 6 0
+get from a stranger, nothing
+get a cut off header, nothing
+get nothing at all, nothing
+get thirteen tics, nothing
+get 255 tics, nothing
