@@ -260,6 +260,21 @@ pub fn map_lump_name(episode: i32, map: i32, commercial: bool) -> String {
     }
 }
 
+/// The episode and map of a marker lump with this name, or `None` for
+/// any other lump.
+pub fn map_numbers(name: &str, commercial: bool) -> Option<(i32, i32)> {
+    let digit = |c: u8| (c as char).to_digit(10).map(|n| n as i32);
+    match *name.to_ascii_uppercase().as_bytes() {
+        [b'E', e @ b'1'..=b'9', b'M', m @ b'1'..=b'9'] if !commercial => {
+            Some((digit(e)?, digit(m)?))
+        }
+        [b'M', b'A', b'P', tens, ones] if commercial => {
+            Some((1, digit(tens)? * 10 + digit(ones)?)).filter(|&(_, map)| map > 0)
+        }
+        _ => None,
+    }
+}
+
 impl Level {
     /// The loading half of `P_SetupLevel`: reads the map whose marker
     /// lump has this name. `pictures` turns the names of wall and floor
@@ -697,6 +712,25 @@ mod tests {
         assert_eq!(map_lump_name(1, 5, false), "E1M5");
         assert_eq!(map_lump_name(1, 7, true), "MAP07");
         assert_eq!(map_lump_name(1, 31, true), "MAP31");
+    }
+
+    #[test]
+    fn numbers_of_map_names() {
+        assert_eq!(map_numbers("e1m5", false), Some((1, 5)));
+        assert_eq!(map_numbers("MAP31", true), Some((1, 31)));
+        for (name, commercial) in [
+            ("E1M5", true),
+            ("MAP31", false),
+            ("E0M1", false),
+            ("E1M0", false),
+            ("E1M10", false),
+            ("MAP00", true),
+            ("MAP1", true),
+            ("DEMO1", false),
+            ("", false),
+        ] {
+            assert_eq!(map_numbers(name, commercial), None, "{name}");
+        }
     }
 
     #[test]
