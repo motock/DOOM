@@ -45,7 +45,6 @@ mod options;
 mod sdl_mixer;
 
 use audio::AudioDevice;
-use net::Net;
 use options::Options;
 use rustdoom::automap::KEY_TAB;
 use rustdoom::doom::Doom;
@@ -59,6 +58,7 @@ use rustdoom::menu::{
 use rustdoom::misc::settings::Settings;
 use rustdoom::misc::write_file;
 use rustdoom::music::{MusicBackend, MusicPlayer, NullMusic};
+use rustdoom::net::running::Running;
 use rustdoom::net::setup::NetStart;
 use rustdoom::play::{GameMode, Skill};
 use rustdoom::render::{SCREENHEIGHT, SCREENWIDTH};
@@ -553,14 +553,14 @@ fn play_sounds(sound: &mut Option<(SoundPlayer, AudioDevice)>, doom: &Doom) {
 /// `TryRunTics` for a network game: waits until the commands of the
 /// others are there.
 fn net_tics(
-    net: &mut Net,
+    net: &mut Running,
     doom: &mut Doom,
     video: &mut Video,
     sound: &mut Option<(SoundPlayer, AudioDevice)>,
 ) -> Result<(), String> {
     loop {
         // Once for each command, which takes one movement of the mouse.
-        let time = get_time();
+        let time = get_time() - net.began;
         let command = Some(time / net.table.ticdup);
         if net.polled != command {
             net.polled = command;
@@ -613,7 +613,7 @@ fn run() -> Result<(), String> {
             nomonsters: net_options.nomonsters,
             respawn: net_options.respawn,
         };
-        let opened = net.insert(Net::open(net_options, start)?);
+        let opened = net.insert(net::open(net_options, start)?);
         doom.start_net_game(&opened.table, &opened.start)
             .map_err(|err| err.to_string())?;
     } else if options.skill.is_some() || options.warp.is_some() {

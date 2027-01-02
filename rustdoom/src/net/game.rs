@@ -350,6 +350,13 @@ impl<T: Transport> NetGame<T> {
         self.send_packet(node, packet);
     }
 
+    /// How many other computers are still in the game.
+    pub fn others(&self) -> usize {
+        (1..self.table.numnodes)
+            .filter(|&node| self.nodeingame[node])
+            .count()
+    }
+
     /// The number of commands that have come from every computer.
     fn lowtic(&self) -> i32 {
         (0..self.table.numnodes)
