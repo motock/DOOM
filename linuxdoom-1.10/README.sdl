@@ -129,7 +129,8 @@ What changed in the game code
 Known limits
 
   - Music uses the MIDI synthesizer SDL2_mixer finds. macOS has one
-    built in. On Linux SDL2_mixer needs a soundfont: install one
+    built in, but the SDL2_mixer of Homebrew does not use it. There,
+    and on Linux, SDL2_mixer needs a soundfont: install one
     (for example the package timgm6mb-soundfont) and point the
     SDL_SOUNDFONTS environment variable at the .sf2 file.
   - Savegames hold raw memory structures. They are not compatible
