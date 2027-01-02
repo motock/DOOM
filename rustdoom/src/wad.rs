@@ -187,18 +187,34 @@ impl Wad {
     }
 
     /// A number that tells one set of files from another: FNV-1a over
-    /// the name, the place and the length of every lump. What is in the
-    /// lumps is not looked at.
-    pub fn directory_sum(&self) -> u32 {
+    /// the name, the place and the length of every lump, and over what is
+    /// in those of the files that were added to the first. Of the first
+    /// one that is not looked at: it is a game that everybody has, and
+    /// the others may be changed from one day to the next without a lump
+    /// getting longer.
+    pub fn sum(&self) -> u32 {
         let mut sum: u32 = 2166136261;
-        for lump in &self.lumps {
-            let place = (lump.position as u32).to_le_bytes();
-            let size = (lump.size as u32).to_le_bytes();
-            for byte in lump.name.into_iter().chain(place).chain(size) {
+        let mut add = |bytes: &[u8]| {
+            for &byte in bytes {
                 sum = (sum ^ byte as u32).wrapping_mul(16777619);
+            }
+        };
+        for (number, lump) in self.lumps.iter().enumerate() {
+            add(&lump.name);
+            add(&(lump.position as u32).to_le_bytes());
+            add(&(lump.size as u32).to_le_bytes());
+            if lump.file > 0 {
+                add(self.lump(number));
             }
         }
         sum
+    }
+
+    /// How many maps the files have that were added to the first.
+    pub fn added_maps(&self) -> usize {
+        let things = lump_name("THINGS");
+        let added = |lump: &&LumpInfo| lump.file > 0 && lump.name == things;
+        self.lumps.iter().filter(added).count()
     }
 
     /// `W_NumLumps`

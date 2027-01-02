@@ -278,8 +278,9 @@ The C game has the same option. It refuses it with the shareware WAD.
 ### With others, from the menu
 
 "Multiplayer" in the main menu is for games between two to four players
-of this program on a local network, all with the same version and the
-same WAD file. The C game can not join them, nor host for this menu;
+of this program on a local network, all with the same version, the same
+WAD file and the same maps of other files. Who has others is told so when
+he joins. The C game can not join them, nor host for this menu;
 with it, use `-net` (see the next section).
 
 One player hosts: "Host a game" has the kind of game, the number of
@@ -342,7 +343,9 @@ The first player says what is played, with `-skill` and `-warp` and
   come back as well; without either, it is as a team
 - `-nomonsters`, and `-respawn` for monsters that come back
 
-The game starts when all are there. Every player can give
+All need the same WAD file, and the same `-file` if there is one: nobody
+looks here whether they have. The game starts when all are there. Every
+player can give
 
 - `-port number` for another UDP port than 5029. One that listens on
   another port is named with it, as in `first-host:5030`. Two games on
