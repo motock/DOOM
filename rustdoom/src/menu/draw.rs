@@ -257,7 +257,10 @@ impl Menu {
 
         // call Draw routine
         match self.current {
-            MenuId::Main => draw_named(wad, screen, 94, 2, "M_DOOM")?,
+            MenuId::Main => {
+                draw_named(wad, screen, 94, 2, "M_DOOM")?;
+                self.draw_multiplayer_item(wad, screen)?;
+            }
             MenuId::Episode => draw_named(wad, screen, 54, 38, "M_EPISOD")?,
             MenuId::NewGame => {
                 draw_named(wad, screen, 96, 14, "M_NEWG")?;
@@ -269,6 +272,8 @@ impl Menu {
             MenuId::Sound => self.draw_sound(wad, screen)?,
             MenuId::Load => self.draw_load(wad, screen)?,
             MenuId::Save => self.draw_save(wad, screen)?,
+            MenuId::Multiplayer => self.draw_multiplayer(wad, screen, "MULTIPLAYER")?,
+            MenuId::Host => self.draw_multiplayer(wad, screen, "HOST A GAME")?,
         }
 
         // DRAW MENU

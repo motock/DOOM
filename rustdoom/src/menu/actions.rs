@@ -1,6 +1,7 @@
 //! What the items of the menus do.
 
 use super::defs::{Routine, LOAD_END, NIGHTMARE_ITEM};
+use super::multiplayer::Field;
 use super::text::*;
 use super::{Answer, Menu, MenuId, Request, SAVESTRINGSIZE};
 use crate::game::{save_game_name, Game, GameState};
@@ -208,6 +209,15 @@ impl Menu {
         }
     }
 
+    /// The way to a game with others. There can be only one at a time.
+    pub(super) fn multiplayer(&mut self, game: &Game) {
+        if game.netgame && !game.demoplayback {
+            self.start_message(NEWGAME.to_string(), Answer::None, false);
+            return;
+        }
+        self.setup_next_menu(MenuId::Multiplayer);
+    }
+
     /// `M_VerifyNightmare`
     pub(super) fn verify_nightmare(&mut self, game: &mut Game, ch: usize) {
         if ch != b'y' as usize {
@@ -391,6 +401,12 @@ impl Menu {
             Routine::FinishReadThis => self.setup_next_menu(MenuId::Main),
             Routine::LoadSelect => self.load_select(game, choice),
             Routine::SaveSelect => self.save_select(choice),
+            Routine::Multiplayer => self.multiplayer(game),
+            Routine::EditName => self.edit(Field::Name),
+            Routine::HostMenu => self.setup_next_menu(MenuId::Host),
+            Routine::ChangeLine => self.change(self.item_on, choice == 1),
+            Routine::EditPort => self.edit(Field::Port),
+            Routine::Host => self.host(),
         }
     }
 }

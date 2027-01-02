@@ -26,6 +26,12 @@ pub(super) enum Routine {
     FinishReadThis,
     LoadSelect,
     SaveSelect,
+    Multiplayer,
+    EditName,
+    HostMenu,
+    ChangeLine,
+    EditPort,
+    Host,
 }
 
 /// `menuitem_t`
@@ -49,6 +55,10 @@ const fn item(status: i16, name: &'static str, routine: Routine, alpha_key: u8) 
         alpha_key,
     }
 }
+
+/// The way to the menus of `multiplayer`, which the main menu has only
+/// when it is asked for.
+pub(super) const MULTIPLAYER: MenuItem = item(1, "", Routine::Multiplayer, b'm');
 
 const GAP: MenuItem = item(-1, "", Routine::None, 0);
 
@@ -83,7 +93,7 @@ pub(super) const MUSIC_VOL: i32 = 2;
 // load_e
 pub(super) const LOAD_END: usize = 6;
 
-pub(super) fn defs() -> [MenuDef; 9] {
+pub(super) fn defs() -> [MenuDef; 11] {
     use Routine as R;
     let load = |routine| {
         (b'1'..=b'6')
@@ -193,6 +203,32 @@ pub(super) fn defs() -> [MenuDef; 9] {
             items: load(R::SaveSelect),
             x: 80,
             y: 54,
+            last_on: 0,
+        },
+        // MULTIPLAYER
+        MenuDef {
+            prev: Some(MenuId::Main),
+            items: vec![
+                item(1, "", R::EditName, b'n'),
+                item(1, "", R::HostMenu, b'h'),
+            ],
+            x: 56,
+            y: 64,
+            last_on: 1,
+        },
+        // HOST A GAME
+        MenuDef {
+            prev: Some(MenuId::Multiplayer),
+            items: vec![
+                item(2, "", R::ChangeLine, b'g'),
+                item(2, "", R::ChangeLine, b'p'),
+                item(2, "", R::ChangeLine, b's'),
+                item(2, "", R::ChangeLine, b'l'),
+                item(1, "", R::EditPort, b'p'),
+                item(1, "", R::Host, b's'),
+            ],
+            x: 56,
+            y: 64,
             last_on: 0,
         },
     ]
