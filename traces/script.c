@@ -13,6 +13,7 @@
 //   -script detail  change the detail and the size of the view
 //   -script turn    turn the player of demo2 half round at its ninth tic
 //   -script duel    play a network game with keys, until the tic -tics says
+//   -script tally   leave the level of a network game at tic 100
 //   -script spawn   write a trace line for five maps as they are set up
 
 #include <stdlib.h>
@@ -251,6 +252,14 @@ static void Duel (void)
     }
 }
 
+static void Tally (void)
+{
+    if (gametic == 100)
+	G_ExitLevel ();
+    if (gametic == 200)
+	I_Error (gamestate == GS_INTERMISSION ? "tallied" : "no tally");
+}
+
 static void Spawn (void)
 {
     static const int	maps[5][2] = {{2,5}, {2,3}, {2,7}, {4,8}, {0,1}};
@@ -287,6 +296,8 @@ void T_Ticker (void)
 	Turn ();
     else if (!strcmp (script, "duel"))
 	Duel ();
+    else if (!strcmp (script, "tally"))
+	Tally ();
     else if (!strcmp (script, "spawn"))
 	Spawn ();
     else if (!strcmp (script, "save") && gametic == 1000)
