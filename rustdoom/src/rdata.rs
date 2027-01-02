@@ -110,7 +110,8 @@ pub struct RenderData {
     pub spriteoffset: Vec<Fixed>,
     pub spritetopoffset: Vec<Fixed>,
 
-    /// The light tables: 34 maps of 256 colors each.
+    /// The light tables: 34 maps of 256 colors each, or at least the 33
+    /// that are used.
     pub colormaps: Vec<u8>,
 }
 
@@ -139,6 +140,13 @@ fn long(data: &[u8], at: usize) -> i32 {
 /// definition is small and can be named any number of times, so without
 /// this a small file could ask for any amount of memory and time.
 const MAXCOLUMNS: usize = 1 << 22;
+
+/// The light tables the game uses, of 256 colours each: 32 levels of
+/// light, and the one of invulnerability.
+const COLORMAPS: usize = 33 * 256;
+
+/// A flat is 64 by 64 pixels.
+const FLATSIZE: usize = 64 * 64;
 
 fn bad(what: String) -> WadError {
     WadError::BadLump(what)
@@ -201,6 +209,9 @@ impl RenderData {
 
         // R_InitColormaps
         let colormaps = wad.lump_by_name("COLORMAP")?.to_vec();
+        if colormaps.len() < COLORMAPS {
+            return Err(bad("COLORMAP is too short".to_string()));
+        }
 
         let mut data = RenderData {
             anims: Vec::new(),
@@ -244,7 +255,8 @@ impl RenderData {
                 (end as i32 - self.firstflat, start as i32 - self.firstflat)
             };
             let numpics = picnum - basepic + 1;
-            if numpics < 2 {
+            let known = istexture || (basepic >= 0 && picnum < self.numflats);
+            if numpics < 2 || !known {
                 return Err(bad(format!(
                     "P_InitPicAnims: bad cycle from {startname} to {endname}"
                 )));
@@ -351,14 +363,22 @@ pub struct Pictures<'a> {
 
 impl PictureLookup for Pictures<'_> {
     fn flat_num_for_name(&self, name: &LumpName) -> Result<i32, WadError> {
-        // Any lump will do, flat or not, as in the original.
-        match self.wad.check_num_for_name(&lump_name_str(name)) {
-            Some(lump) => Ok(lump as i32 - self.data.firstflat),
-            None => Err(bad(format!(
+        let Some(lump) = self.wad.check_num_for_name(&lump_name_str(name)) else {
+            return Err(bad(format!(
                 "R_FlatNumForName: {} not found",
                 lump_name_str(name)
-            ))),
+            )));
+        };
+        // The original takes any lump, and then looks for its number
+        // outside of the table of animated flats.
+        let flat = lump as i32 - self.data.firstflat;
+        if !(0..self.data.numflats).contains(&flat) || self.wad.lump_length(lump) < FLATSIZE {
+            return Err(bad(format!(
+                "R_FlatNumForName: {} is not a flat",
+                lump_name_str(name)
+            )));
         }
+        Ok(flat)
     }
 
     fn texture_num_for_name(&self, name: &LumpName) -> Result<i32, WadError> {
