@@ -176,6 +176,21 @@ impl Wad {
         Ok(())
     }
 
+    /// A number that tells one set of files from another: FNV-1a over
+    /// the name, the place and the length of every lump. What is in the
+    /// lumps is not looked at.
+    pub fn directory_sum(&self) -> u32 {
+        let mut sum: u32 = 2166136261;
+        for lump in &self.lumps {
+            let place = (lump.position as u32).to_le_bytes();
+            let size = (lump.size as u32).to_le_bytes();
+            for byte in lump.name.into_iter().chain(place).chain(size) {
+                sum = (sum ^ byte as u32).wrapping_mul(16777619);
+            }
+        }
+        sum
+    }
+
     /// `W_NumLumps`
     pub fn num_lumps(&self) -> usize {
         self.lumps.len()

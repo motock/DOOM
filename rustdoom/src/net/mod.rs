@@ -10,8 +10,10 @@
 //! - [`packet`]: the bytes of a packet
 //! - [`running`]: a game under way, and its end
 //! - [`udp`]: the way the packets go
+//! - [`lobby`]: how players find each other, which the C game does not do
 
 pub mod game;
+pub mod lobby;
 pub mod packet;
 pub mod play;
 pub mod players;
