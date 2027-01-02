@@ -33,6 +33,7 @@
 //!   channels and the mixer (`s_sound.c`, `i_sound.c`)
 //! - [`music`]: which song plays, and what can play it (`s_sound.c`,
 //!   `i_music.c`)
+//! - [`net`]: the network game (`d_net.c`, `i_net.c`)
 //! - [`misc`]: the settings file (`m_misc.c`)
 //! - [`video`] and [`wipe`]: drawing pictures and the melt between
 //!   screens (`v_video.c`, `f_wipe.c`)
@@ -52,6 +53,7 @@ pub mod level;
 pub mod menu;
 pub mod misc;
 pub mod music;
+pub mod net;
 pub mod play;
 pub mod random;
 pub mod rdata;
