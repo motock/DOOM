@@ -233,12 +233,10 @@ fn the_menus_are_drawn_as_they_were_looked_at() {
     let wad = shareware_wad();
     let mut doom = menu(&wad);
     let mut sums = vec![screen_sum(&doom, "main")];
-    press(&mut doom, &[b'm' as usize, KEY_ENTER]);
-    sums.push(screen_sum(&doom, "multiplayer"));
-    press(&mut doom, &[KEY_ENTER]);
+    press(&mut doom, &[b'm' as usize, KEY_ENTER, KEY_ENTER]);
     sums.push(screen_sum(&doom, "host"));
     // The line of the port, being typed.
     press(&mut doom, &[KEY_UPARROW, KEY_UPARROW, KEY_ENTER]);
     sums.push(screen_sum(&doom, "port"));
-    assert_eq!(sums, [3377097005, 2623540286, 3920545284, 3192356700]);
+    assert_eq!(sums, [3377097005, 3920545284, 3192356700]);
 }

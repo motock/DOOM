@@ -28,7 +28,7 @@ use defs::{defs, MenuDef, MenuItem, Routine, LOAD_END, QUITDOOM, READTHIS, SFX_V
 use draw::FontWidths;
 pub use draw::{string_height, string_width, write_text};
 use field::{type_key, Typed};
-use multiplayer::Multiplayer;
+use multiplayer::{Multiplayer, Order};
 
 /// The words, which the build takes from the C game's `d_englsh.h`
 /// and `dstrings.c`.
@@ -71,6 +71,7 @@ enum Answer {
     VerifyNightmare,
     EndGame,
     Quit,
+    LeaveNet,
     /// The menus of `multiplayer` come back after it.
     Multiplayer,
 }
@@ -89,6 +90,8 @@ pub enum MenuId {
     Save,
     Multiplayer,
     Host,
+    Join,
+    Waiting,
 }
 
 /// What the menu asks of the rest of the program.
@@ -168,7 +171,7 @@ pub struct Menu {
 
     /// current menudef
     current: MenuId,
-    defs: [MenuDef; 11],
+    defs: [MenuDef; 13],
 
     /// The widths of the letters, once the font has been seen.
     font_widths: Option<FontWidths>,
@@ -463,6 +466,11 @@ impl Menu {
                 Answer::VerifyNightmare => self.verify_nightmare(game, ch),
                 Answer::EndGame => self.end_game_response(ch),
                 Answer::Quit => self.quit_response(game, ch),
+                Answer::LeaveNet => {
+                    if ch == b'y' as usize {
+                        self.multiplayer.order = Some(Order::Leave);
+                    }
+                }
                 Answer::Multiplayer => {
                     self.active = true;
                     self.sound(SFX_SWTCHX);
@@ -608,6 +616,12 @@ impl Menu {
                 return true;
             }
             return false;
+        }
+
+        if self.current == MenuId::Waiting && (ch == KEY_ESCAPE || ch == KEY_BACKSPACE) {
+            self.cancel();
+            self.sound(SFX_SWTCHX);
+            return true;
         }
 
         // Keys usable within menu

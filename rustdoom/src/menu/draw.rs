@@ -272,8 +272,9 @@ impl Menu {
             MenuId::Sound => self.draw_sound(wad, screen)?,
             MenuId::Load => self.draw_load(wad, screen)?,
             MenuId::Save => self.draw_save(wad, screen)?,
-            MenuId::Multiplayer => self.draw_multiplayer(wad, screen, "MULTIPLAYER")?,
-            MenuId::Host => self.draw_multiplayer(wad, screen, "HOST A GAME")?,
+            MenuId::Multiplayer | MenuId::Host | MenuId::Join | MenuId::Waiting => {
+                self.draw_multiplayer(wad, screen)?;
+            }
         }
 
         // DRAW MENU

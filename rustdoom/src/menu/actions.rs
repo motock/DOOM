@@ -12,6 +12,9 @@ use crate::play::{GameMode, Skill};
 /// Not one of the original's, which has nothing to say here.
 const LOADFAILED: &str = "the game could not be loaded!\n\npress a key.";
 
+/// Nor this one: there a network game ends with the program.
+const LEAVENET: &str = "do you want to leave the others?\n\npress y or n.";
+
 /// The most that is read of a saved game: room for some 70,000 things.
 const MAXSAVE: u64 = 1 << 24;
 
@@ -289,6 +292,11 @@ impl Menu {
             return;
         }
 
+        if game.netgame && self.multiplayer.playing {
+            self.start_message(LEAVENET.to_string(), Answer::LeaveNet, true);
+            return;
+        }
+
         if game.netgame {
             self.start_message(NETEND.to_string(), Answer::None, false);
             return;
@@ -407,6 +415,10 @@ impl Menu {
             Routine::ChangeLine => self.change(self.item_on, choice == 1),
             Routine::EditPort => self.edit(Field::Port),
             Routine::Host => self.host(),
+            Routine::JoinMenu => self.join_menu(),
+            Routine::EditAddress => self.edit(Field::Address),
+            Routine::Join => self.join(choice),
+            Routine::Cancel => self.cancel(),
         }
     }
 }
