@@ -17,6 +17,7 @@ use crate::finale::{Finale, FinaleAction};
 use crate::hud::Hud;
 use crate::info::MF_SHADOW;
 use crate::intermission::Intermission;
+use crate::net::players::{turbo, Consistancy};
 use crate::play::player::{PlayerState, TicCmd, MAXPLAYERS};
 use crate::play::saveg::Reader;
 use crate::play::sound::{start_plain, SoundEvent};
@@ -617,6 +618,8 @@ pub struct Game {
     pub screenshot: bool,
 
     pub input: Input,
+    /// Whether the computers of a network game still agree.
+    pub consistancy: Consistancy,
 }
 
 impl Game {
@@ -683,6 +686,7 @@ impl Game {
             saved: None,
             screenshot: false,
             input: Input::default(),
+            consistancy: Consistancy::default(),
         }
     }
 
@@ -766,7 +770,7 @@ impl Game {
     /// inputs or reads it from the demo buffer. If recording a demo,
     /// write it out.
     pub fn build_ticcmd(&mut self) -> TicCmd {
-        let mut cmd = self.input.build(1);
+        let mut cmd = self.input.build(self.consistancy.ticdup);
         cmd.chatchar = self.hud.dequeue_chat_char();
 
         // special buttons
@@ -781,6 +785,15 @@ impl Game {
         }
 
         cmd
+    }
+
+    /// The command of the number `maketic` for a network game: with it
+    /// goes where this computer has the player.
+    pub fn build_net_ticcmd(&mut self, maketic: i32) -> TicCmd {
+        TicCmd {
+            consistancy: self.consistancy.of(self.consoleplayer, maketic),
+            ..self.build_ticcmd()
+        }
     }
 
     /// `G_DoLoadLevel`
@@ -992,9 +1005,14 @@ impl Game {
                     self.write_demo_ticcmd(&mut cmd);
                 }
 
-                // (A player who runs faster than the keys allow is
-                // told on here, and in a network game the positions of
-                // the players are compared.)
+                if let Some(world) = self.world.as_mut() {
+                    if let Some(message) = turbo(self.gametic, i, &cmd) {
+                        world.players[self.consoleplayer].message = Some(message);
+                    }
+                    if self.netgame && !self.netdemo {
+                        self.consistancy.check(self.gametic, i, &cmd, world);
+                    }
+                }
                 tic[i] = cmd;
             }
         }
@@ -1732,6 +1750,26 @@ impl Game {
         self.usergame = false;
         self.demoplayback = true;
         Ok(())
+    }
+
+    /// A player has left the network game, as `GetPackets` is told: what
+    /// was his body stays where it is. A recording ends with it.
+    pub fn player_left(&mut self, player: usize) {
+        self.playeringame[player] = false;
+        if let Some(world) = self.world.as_mut() {
+            world.settings.playeringame[player] = false;
+            world.players[self.consoleplayer].message = Some(
+                [
+                    "Player 1 left the game",
+                    "Player 2 left the game",
+                    "Player 3 left the game",
+                    "Player 4 left the game",
+                ][player],
+            );
+        }
+        if self.demorecording {
+            self.check_demo_status();
+        }
     }
 
     /// `G_CheckDemoStatus`: called after a death or level completion

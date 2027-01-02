@@ -3,6 +3,8 @@
 //! the same game from it. It speaks to the C game in
 //! `../linuxdoom-1.10` as well as to itself.
 //!
+//! - [`players`]: what a tic of the game does for a network game
 //! - [`packet`]: the bytes of a packet
 
 pub mod packet;
+pub mod players;
