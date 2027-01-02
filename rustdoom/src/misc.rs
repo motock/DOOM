@@ -1,8 +1,8 @@
-//! Files the game writes, after `m_misc.c`.
+//! Files the game writes and reads, after `m_misc.c`.
 
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 pub mod settings;
@@ -31,4 +31,18 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(&temporary);
     }
     written
+}
+
+/// The first `limit` bytes of a file, or all of a shorter one.
+///
+/// Only of an ordinary file: a pipe of that name would keep the game
+/// waiting, and a device may never end.
+pub fn read_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    // Before it is opened, for that alone waits at a pipe.
+    if !fs::metadata(path)?.is_file() {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
+    let mut bytes = Vec::new();
+    File::open(path)?.take(limit).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }

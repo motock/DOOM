@@ -12,6 +12,7 @@ use crate::game::{
     KEY_UPARROW,
 };
 use crate::info::*;
+use crate::misc::read_file;
 use crate::play::{GameMode, Skill};
 use crate::render::SCREENWIDTH;
 use crate::video::{draw_patch, Patch};
@@ -49,6 +50,8 @@ const HU_FONTSTART: i32 = b'!' as i32;
 const HU_FONTSIZE: i32 = (b'_' - b'!') as i32 + 1;
 
 const SAVESTRINGSIZE: usize = 24;
+/// The most that is read of a saved game: room for some 70,000 things.
+const MAXSAVE: u64 = 1 << 24;
 
 const SKULLXOFF: i32 = -32;
 const LINEHEIGHT: i32 = 16;
@@ -616,13 +619,12 @@ impl Menu {
     fn read_save_strings(&mut self) {
         for i in 0..LOAD_END {
             let name = self.save_dir.join(save_game_name(i as i32));
-            match std::fs::read(name) {
+            match read_file(&name, SAVESTRINGSIZE as u64) {
                 Err(_) => {
                     self.savegamestrings[i] = EMPTYSTRING.to_string();
                     self.defs[MenuId::Load as usize].items[i].status = 0;
                 }
-                Ok(save) => {
-                    let text = &save[..save.len().min(SAVESTRINGSIZE)];
+                Ok(text) => {
                     let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
                     self.savegamestrings[i] = String::from_utf8_lossy(&text[..end]).into_owned();
                     self.defs[MenuId::Load as usize].items[i].status = 1;
@@ -650,12 +652,17 @@ impl Menu {
     /// `M_LoadSelect`: user wants to load this game
     fn load_select(&mut self, game: &mut Game, choice: usize) {
         let name = self.save_dir.join(save_game_name(choice as i32));
-        // (The original stops with an error when the file cannot be
-        // read; here nothing is loaded.)
-        if let Ok(save) = std::fs::read(name) {
-            game.load_game(save);
-        }
+        let save = read_file(&name, MAXSAVE);
         self.clear_menus();
+        // (The original stops with an error when the file cannot be
+        // read; here the message of a failed load is shown.)
+        match save {
+            Ok(save) => game.load_game(save),
+            Err(err) => {
+                eprintln!("could not read {}: {err}", name.display());
+                self.load_failed();
+            }
+        }
     }
 
     /// Says that the game that was selected is not loaded. Unlike a
