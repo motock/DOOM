@@ -9,14 +9,20 @@
 //!                                      picture file
 //!     rustdoom trace doom1.wad DEMO1   play a demo and write the state
 //!                                      after each tic
+//!     rustdoom timedemo doom1.wad DEMO1
+//!                                      play a demo as fast as it goes,
+//!                                      draw a frame for each tic, and
+//!                                      tell how many that were a second
 //!
 //! `-file maps.wad...` at the end of the last three adds the maps of
 //! other WAD files, which take the place of the game's.
 
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::Instant;
 
 use rustdoom::addons::add_maps;
+use rustdoom::doom::Doom;
 use rustdoom::level::{map_numbers, Level};
 use rustdoom::play::demo::Demo;
 use rustdoom::play::{GameMode, GameSettings, Skill, World};
@@ -29,6 +35,7 @@ fn usage() -> ExitCode {
     eprintln!("       rustdoom map <file.wad> <map name, such as E1M1>");
     eprintln!("       rustdoom shot <file.wad> <map name or demo lump> <picture.ppm>");
     eprintln!("       rustdoom trace <file.wad> <demo lump, such as DEMO1>");
+    eprintln!("       rustdoom timedemo <file.wad> <demo lump>");
     eprintln!("the last three may end in: -file <maps.wad>...");
     ExitCode::from(2)
 }
@@ -112,6 +119,33 @@ fn trace(path: &str, name: &str, files: &[&str]) -> Result<(), WadError> {
     for (what, leveltime) in &world.unported {
         eprintln!("not written yet: {what}, first wanted at tic {leveltime}");
     }
+    Ok(())
+}
+
+/// Plays a demo as fast as it goes and draws a frame for each tic, as
+/// the C game's `-timedemo` does. Nothing is shown, and the screens do
+/// not melt, so that the time is that of the game alone.
+fn timedemo(path: &str, name: &str) -> Result<(), WadError> {
+    let wad = open(path, &[])?;
+    let mut doom = Doom::new(&wad, game_mode(&wad))?;
+    doom.play_demo(name)?;
+
+    let mut tics = 0;
+    let mut frames = 0;
+    let began = Instant::now();
+    loop {
+        doom.tick()?;
+        if doom.quit {
+            break;
+        }
+        tics += 1;
+        doom.wipegamestate = Some(doom.game.state);
+        doom.display()?;
+        frames += 1;
+    }
+    let seconds = began.elapsed().as_secs_f64();
+    let rate = frames as f64 / seconds;
+    println!("{tics} tics, {frames} frames in {seconds:.3} seconds: {rate:.0} frames a second");
     Ok(())
 }
 
@@ -201,6 +235,7 @@ fn main() -> ExitCode {
         ["map", path, name] => map(path, name, files),
         ["shot", path, name, out] => shot(path, name, out, files),
         ["trace", path, name] => trace(path, name, files),
+        ["timedemo", path, name] if files.is_empty() => timedemo(path, name),
         _ => return usage(),
     };
 
