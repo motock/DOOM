@@ -241,6 +241,7 @@ void I_InitNetwork (void)
     boolean		trueval = true;
     int			i;
     int			p;
+    char*		port;
     struct hostent*	hostentry;	// host information entry
 	
     doomcom = malloc (sizeof (*doomcom) );
@@ -299,6 +300,15 @@ void I_InitNetwork (void)
     {
 	sendaddress[doomcom->numnodes].sin_family = AF_INET;
 	sendaddress[doomcom->numnodes].sin_port = htons(DOOMPORT);
+
+	// A port of its own after the name, as in localhost:5030: two
+	//  games on one machine can not both listen on the same one.
+	port = strrchr (myargv[i], ':');
+	if (port)
+	{
+	    *port = 0;
+	    sendaddress[doomcom->numnodes].sin_port = htons(atoi (port+1));
+	}
 	if (myargv[i][0] == '.')
 	{
 	    sendaddress[doomcom->numnodes].sin_addr.s_addr 

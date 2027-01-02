@@ -77,6 +77,7 @@ Command line options added by this port
   -nosound          no sound effects and no music
   -nomusic          no music
   -trace <file>     write the game state of every tic to a file
+  -net n host:port  the host listens on this port, not on that of -port
 
 The window can also be resized freely. The picture keeps its 4:3
 shape.
@@ -118,6 +119,8 @@ What changed in the game code
   - Low detail works, in the menu and as "detaillevel 1" in the
     settings. It was switched off in the menu, and stopped the game
     when the settings asked for it.
+  - A player who comes back in a network game no longer ends the game
+    with a crash at spots that face west or south.
   - The game sleeps while it waits for the next tic instead of
     spinning.
 
@@ -130,5 +133,19 @@ Known limits
     SDL_SOUNDFONTS environment variable at the .sf2 file.
   - Savegames hold raw memory structures. They are not compatible
     with other DOOM ports or with a 32-bit build of this source.
-  - Network play still uses the original UDP code. It compiles, but
-    has not been tried.
+  - The network play is the original's, for two to four players on one
+    local network, and has been tried between two games. Each player
+    names the others:
+
+      build/doom -net 1 second-host     on the first machine
+      build/doom -net 2 first-host      on the second
+
+    with the options of the game (-skill, -warp, -deathmatch and so on)
+    on the first. The game listens on UDP port 5029, or the one -port
+    gives, for packets from the addresses that were named. Anyone who
+    can send from one of them can play along: there is no password and
+    nothing is encrypted, so keep it off the internet. To try it on one
+    machine give each game a port of its own:
+
+      build/doom -net 1 localhost:5030 -port 5029
+      build/doom -net 2 localhost:5029 -port 5030

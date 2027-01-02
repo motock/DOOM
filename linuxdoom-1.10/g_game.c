@@ -1034,7 +1034,9 @@ G_CheckSpot
 	
     // spawn a teleport fog 
     ss = R_PointInSubsector (x,y); 
-    an = ( ANG45 * (mthing->angle/45) ) >> ANGLETOFINESHIFT; 
+    // As an unsigned number: from 180 degrees on it is negative
+    //  otherwise, and the tables are looked up far outside of memory.
+    an = ( (unsigned)ANG45 * (mthing->angle/45) ) >> ANGLETOFINESHIFT; 
  
     mo = P_SpawnMobj (x+20*finecosine[an], y+20*finesine[an] 
 		      , ss->sector->floorheight 
