@@ -345,6 +345,16 @@ fn fine_sine_signed(index: i32) -> Fixed {
     }
 }
 
+/// A row of the view as the clip lists hold it. The edge of a wall that
+/// is very high, or that a very high room makes very far up, can lie
+/// more rows outside of the view than 16 bits count. The original
+/// (`R_RenderSegLoop`) stores what is left of the number, which may say
+/// that all of a closed column is open, and then draws outside of the
+/// screen. Here it stays on its side.
+fn clip_row(row: i32) -> i16 {
+    row.clamp(i16::MIN as i32, i16::MAX as i32) as i16
+}
+
 /// `R_PointOnSide`: which side of a node's dividing line a point is
 /// on. Returns 0 for the front and 1 for the back.
 pub fn point_on_side(x: Fixed, y: Fixed, node: &Node) -> usize {
@@ -1699,14 +1709,14 @@ impl Renderer {
                         self.dc_texturemid = self.rw_toptexturemid;
                         let source = cx.data.get_column(cx.wad, self.toptexture, texturecolumn);
                         self.draw_column(cx.screen, source);
-                        self.ceilingclip[x] = mid as i16;
+                        self.ceilingclip[x] = clip_row(mid);
                     } else {
-                        self.ceilingclip[x] = (yl - 1) as i16;
+                        self.ceilingclip[x] = clip_row(yl - 1);
                     }
                 } else {
                     // no top wall
                     if self.markceiling {
-                        self.ceilingclip[x] = (yl - 1) as i16;
+                        self.ceilingclip[x] = clip_row(yl - 1);
                     }
                 }
 
@@ -1729,14 +1739,14 @@ impl Renderer {
                             .data
                             .get_column(cx.wad, self.bottomtexture, texturecolumn);
                         self.draw_column(cx.screen, source);
-                        self.floorclip[x] = mid as i16;
+                        self.floorclip[x] = clip_row(mid);
                     } else {
-                        self.floorclip[x] = (yh + 1) as i16;
+                        self.floorclip[x] = clip_row(yh + 1);
                     }
                 } else {
                     // no bottom wall
                     if self.markfloor {
-                        self.floorclip[x] = (yh + 1) as i16;
+                        self.floorclip[x] = clip_row(yh + 1);
                     }
                 }
 
