@@ -43,6 +43,11 @@ impl Port {
         Ok(self.socket.local_addr()?.port())
     }
 
+    /// Lets packets go to all computers of the local network at once.
+    pub fn allow_broadcast(&self) -> io::Result<()> {
+        self.socket.set_broadcast(true)
+    }
+
     /// The next packet, or nothing for one with no IPv4 address.
     fn next(&mut self) -> io::Result<Option<(SocketAddrV4, &[u8])>> {
         match self.socket.recv_from(&mut self.datagram)? {

@@ -4,6 +4,7 @@
 //! packets of the game itself take over. The C game knows nothing of
 //! this, so such a game is for this one only.
 //!
+//! - [`find`]: the games on the local network
 //! - [`host`]: the side of the player who hosts
 //! - [`join`]: the side of the others
 //! - [`packet`]: the bytes of the packets
@@ -15,6 +16,7 @@ use std::net::SocketAddrV4;
 use super::game::Table;
 use super::setup::NetStart;
 
+pub mod find;
 pub mod host;
 pub mod join;
 pub mod packet;
