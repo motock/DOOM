@@ -11,6 +11,7 @@
 //! - `draw`: the drawing
 //! - `actions`: what the items do
 //! - `field`: a line that is typed
+//! - [`multiplayer`]: the menus the original does not have
 
 use crate::game::{Event, Game, KEY_DOWNARROW, KEY_LEFTARROW, KEY_RIGHTARROW, KEY_UPARROW};
 use crate::info::*;
@@ -21,11 +22,13 @@ mod actions;
 mod defs;
 mod draw;
 mod field;
+pub mod multiplayer;
 
 use defs::{defs, MenuDef, MenuItem, Routine, LOAD_END, QUITDOOM, READTHIS, SFX_VOL};
 use draw::FontWidths;
 pub use draw::{string_height, string_width, write_text};
 use field::{type_key, Typed};
+use multiplayer::Multiplayer;
 
 /// The words, which the build takes from the C game's `d_englsh.h`
 /// and `dstrings.c`.
@@ -68,6 +71,8 @@ enum Answer {
     VerifyNightmare,
     EndGame,
     Quit,
+    /// The menus of `multiplayer` come back after it.
+    Multiplayer,
 }
 
 /// The menus there are.
@@ -82,6 +87,8 @@ pub enum MenuId {
     Sound,
     Load,
     Save,
+    Multiplayer,
+    Host,
 }
 
 /// What the menu asks of the rest of the program.
@@ -161,7 +168,7 @@ pub struct Menu {
 
     /// current menudef
     current: MenuId,
-    defs: [MenuDef; 9],
+    defs: [MenuDef; 11],
 
     /// The widths of the letters, once the font has been seen.
     font_widths: Option<FontWidths>,
@@ -185,6 +192,9 @@ pub struct Menu {
     pub automapactive: bool,
     /// `-devparm` was given.
     pub devparm: bool,
+
+    /// What is chosen in the menus for playing with others.
+    pub multiplayer: Multiplayer,
 
     /// Sounds that were started, by their numbers in the sound table.
     pub sounds: Vec<usize>,
@@ -265,6 +275,7 @@ impl Menu {
             chat_on: false,
             automapactive: false,
             devparm: false,
+            multiplayer: Multiplayer::new(),
             sounds: Vec::new(),
             requests: Vec::new(),
         }
@@ -418,6 +429,10 @@ impl Menu {
             return true;
         }
 
+        if self.type_field(ch) {
+            return true;
+        }
+
         // Take care of any messages that need input
         if self.message_to_print {
             if self.message_needs_input
@@ -448,6 +463,11 @@ impl Menu {
                 Answer::VerifyNightmare => self.verify_nightmare(game, ch),
                 Answer::EndGame => self.end_game_response(ch),
                 Answer::Quit => self.quit_response(game, ch),
+                Answer::Multiplayer => {
+                    self.active = true;
+                    self.sound(SFX_SWTCHX);
+                    return true;
+                }
             }
 
             self.active = false;
