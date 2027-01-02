@@ -26,3 +26,5 @@ jobs:
       - run: traces/packet.sh | cmp - rustdoom/tests/net/packets.txt
       # Two C games over UDP have to stay the same in every tic.
       - run: traces/duel.sh
+      # The tally of a team comes when it leaves a level.
+      - run: traces/tally.sh
