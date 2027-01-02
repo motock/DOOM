@@ -150,10 +150,15 @@ level has too much in it: 128 floors and ceilings, 256 walls, 128
 things, 30 lifts, 16 switches, a saved game of a megabyte. Here these
 limits are gone.
 
-The shareware game is complete, for one player on one computer. Still
-to come: the monsters of DOOM II, its other maps and those of the
-registered game checked against the C game, add-on WADs, and network
-play.
+Two to four players can play together over a network, as a team or
+against each other. The packets are those of the C game, so that both
+can be in one game, and the tests play against it. As in the original,
+each computer waits for the commands of all the others before it runs a
+tic.
+
+The shareware game is complete. Still to come: the monsters of DOOM II,
+its other maps and those of the registered game checked against the C
+game, add-on WADs, and network games over the internet.
 
 ## Building and testing
 
@@ -170,6 +175,13 @@ each every time. After a change to the code that reads them, let it try
 thousands, which takes minutes:
 
     cargo test --test fuzz -- --ignored
+
+`tests/net_interop.rs` plays against the C game over UDP on this
+computer, for half a minute. The C game is built for it first:
+
+    ../traces/cgame.sh /tmp/cgame
+    DOOM_C_GAME=/tmp/cgame/doom \
+        cargo test --test net_interop -- --ignored --test-threads 1
 
 ## Playing
 
@@ -196,6 +208,53 @@ menu. W, A, S, D and E work next to them. All but those of the menu and
 the map can be changed in the settings file. The settings are written
 when the game is left. Saved games and screen shots go into the current
 directory.
+
+### With others
+
+Each player starts the game with `-net`, the number of the player, and
+the names or addresses of all the other computers, in the order of their
+players:
+
+    rustdoom-sdl -net 1 second-host -deathmatch -warp 1 5
+    rustdoom-sdl -net 2 first-host
+
+The first player says what is played, with `-skill` and `-warp` and
+
+- `-deathmatch` to play against each other, `-altdeath` to have things
+  come back as well; without either, it is as a team
+- `-nomonsters`, and `-respawn` for monsters that come back
+
+The game starts when all are there. Every player can give
+
+- `-port number` for another UDP port than 5029. One that listens on
+  another port is named with it, as in `first-host:5030`. Two games on
+  one computer need a port each.
+- `-dup tics`, 1 to 9, to send a command only every so many tics, over a
+  slow network. All have to give the same.
+- `-extratic` to send each command twice, when packets get lost
+
+T says something to all the others, G, I, B and R to the player of that
+colour, and F12 looks through the eyes of a team mate. Games can be
+saved, but not loaded, and a game already going on can not be joined.
+While one computer does not answer, the others wait for it, and only the
+menu works. When a player leaves, the others go on. When two computers
+do not agree on where a player is, the game ends with a message.
+
+There is no password, nothing is encrypted, and no proof of who sent a
+packet. While the game runs, its UDP port takes packets on every address
+of the computer. It throws away those that do not come from an address
+named with `-net` and those that are not made like a packet of the game,
+but anyone who can send from one of these addresses, or pretend to, can
+play for that player or end the game. Play on a network you trust, and do
+not open the port to the internet.
+
+To play with the C game, see `../linuxdoom-1.10/README.sdl`. Episode 4
+can not be played over the network, since a packet has no room for it.
+Three computers at one address can not play when the C game is on one of
+them: it sends from another port than it listens on, and is known by its
+address alone.
+
+### Music
 
 Music needs the SDL2_mixer library as well (`brew install sdl2_mixer`,
 or `libsdl2-mixer-dev` on Debian) and another feature:
