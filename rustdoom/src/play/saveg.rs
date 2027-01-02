@@ -16,16 +16,19 @@ use std::ops::RangeInclusive;
 
 use super::ceiling::{Ceiling, CeilingKind};
 use super::doors::{Door, DoorKind};
+use super::enemy::DI_NODIR;
 use super::floor::{FloorKind, FloorMove};
 use super::lights::{Glow, LightFlash, Strobe};
 use super::mobj::Mobj;
 use super::plats::{Plat, PlatKind, PlatStatus};
-use super::player::{Player, PlayerState, PspDef, TicCmd, MAXPLAYERS};
+use super::player::{
+    Player, PlayerState, PspDef, TicCmd, MAXPLAYERS, PS_WEAPON, WEAPONINFO, WP_NOCHANGE,
+};
 use super::thinker::{Think, Thinkers};
 use super::World;
 use crate::angle::Angle;
 use crate::fixed::{Fixed, FRACBITS};
-use crate::info::{NUMMOBJTYPES, NUMSPRITES, NUMSTATES};
+use crate::info::*;
 use crate::level::{MapThing, ML_TWOSIDED};
 
 const PLAYER_SIZE: usize = 320;
@@ -118,6 +121,13 @@ const SPECIALS: [i16; 7] = [0, 4, 5, 7, 9, 11, 16];
 /// so nothing counts further, and nothing that is done with a count
 /// overflows.
 const COUNT: RangeInclusive<i32> = -0x100_0000..=0x100_0000;
+
+/// How long a state lasts, or -1 for ever.
+const TICS: RangeInclusive<i32> = -1..=*COUNT.end();
+
+/// How wide or high a thing may be. The biggest in the game are 128
+/// units wide.
+const SIZE: RangeInclusive<i32> = 0..=1024 << FRACBITS;
 
 /// A level of light.
 const LIGHT: RangeInclusive<i32> = i16::MIN as i32..=i16::MAX as i32;
@@ -343,6 +353,33 @@ fn put_player(p: &Player) -> Vec<u8> {
     r.0
 }
 
+/// The states that one leads to, itself among them.
+fn states_from(first: usize) -> impl Iterator<Item = usize> {
+    // No state of a weapon or of a flash has more than these after it.
+    std::iter::successors(Some(first), |&state| Some(STATES[state].nextstate)).take(32)
+}
+
+/// Whether a weapon in hand can be in this state. What the states of
+/// one weapon do may not be possible with another.
+fn is_state_of_weapon(state: usize, weapon: usize) -> bool {
+    let info = &WEAPONINFO[weapon];
+    [info.upstate, info.downstate, info.readystate, info.atkstate]
+        .into_iter()
+        .flat_map(states_from)
+        .any(|known| known == state)
+}
+
+/// Whether this can be the state of the flash of a shot: nothing is
+/// done in it but to light the surroundings.
+fn is_state_of_flash(state: usize) -> bool {
+    states_from(state).all(|next| {
+        matches!(
+            STATES[next].action,
+            Action::None | Action::Light0 | Action::Light1 | Action::Light2
+        )
+    })
+}
+
 fn get_player(f: &Fields) -> Result<Player, String> {
     let mut p = Player {
         // The body is found again with the things.
@@ -360,55 +397,63 @@ fn get_player(f: &Fields) -> Result<Player, String> {
         viewheight: f.fixed(24),
         deltaviewheight: f.fixed(28),
         bob: f.fixed(32),
-        health: f.i32(36),
-        armorpoints: f.i32(40),
+        health: f.within(36, COUNT, "health")?,
+        armorpoints: f.within(40, COUNT, "armor")?,
         armortype: f.i32(44),
         backpack: f.flag(96),
         attackdown: f.flag(192),
         usedown: f.flag(196),
         cheats: f.i32(200),
-        refire: f.i32(204),
-        killcount: f.i32(208),
-        itemcount: f.i32(212),
-        secretcount: f.i32(216),
+        refire: f.within(204, COUNT, "count")?,
+        killcount: f.within(208, COUNT, "count")?,
+        itemcount: f.within(212, COUNT, "count")?,
+        secretcount: f.within(216, COUNT, "count")?,
         message: None,
-        damagecount: f.i32(232),
-        bonuscount: f.i32(236),
+        damagecount: f.within(232, COUNT, "count")?,
+        bonuscount: f.within(236, COUNT, "count")?,
         attacker: None,
-        extralight: f.i32(248),
-        fixedcolormap: f.i32(252),
+        extralight: f.within(248, 0..=2, "light of a gun")?,
+        fixedcolormap: f.within(252, 0..=32, "light table")?,
         colormap: f.i32(256),
         didsecret: f.flag(312),
         ..Player::default()
     };
 
     for i in 0..p.powers.len() {
-        p.powers[i] = f.i32(48 + 4 * i);
+        p.powers[i] = f.within(48 + 4 * i, COUNT, "power")?;
     }
     for i in 0..p.cards.len() {
         p.cards[i] = f.flag(72 + 4 * i);
     }
     for i in 0..p.frags.len() {
-        p.frags[i] = f.i32(100 + 4 * i);
+        p.frags[i] = f.within(100 + 4 * i, COUNT, "count")?;
     }
     let weapons = p.weaponowned.len();
     p.readyweapon = f.below(116, weapons, "weapon")?;
-    // One past the last weapon stands for no change, and so does the
-    // number after it in the original's list.
-    p.pendingweapon = f.below(120, weapons + 2, "weapon")?;
+    p.pendingweapon = f.below(120, WP_NOCHANGE + 1, "weapon")?;
+    if (weapons..WP_NOCHANGE).contains(&p.pendingweapon) {
+        return Err(bad("weapon", p.pendingweapon));
+    }
     for i in 0..weapons {
         p.weaponowned[i] = f.flag(124 + 4 * i);
     }
     for i in 0..p.ammo.len() {
-        p.ammo[i] = f.i32(160 + 4 * i);
-        p.maxammo[i] = f.i32(176 + 4 * i);
+        p.ammo[i] = f.within(160 + 4 * i, COUNT, "count")?;
+        p.maxammo[i] = f.within(176 + 4 * i, COUNT, "count")?;
     }
     for i in 0..p.psprites.len() {
         let at = 264 + 24 * i;
         let state = f.index_below(at, NUMSTATES, "state of a weapon")?;
+        let known = match i {
+            PS_WEAPON => is_state_of_weapon(state, p.readyweapon),
+            _ => is_state_of_flash(state),
+        };
+        if state != 0 && !known {
+            return Err(bad("state of a weapon", state));
+        }
         p.psprites[i] = PspDef {
             state: (state != 0).then_some(state),
-            tics: f.i32(at + 8),
+            tics: f.within(at + 8, TICS, "time of a weapon")?,
             sx: f.fixed(at + 12),
             sy: f.fixed(at + 16),
         };
@@ -452,6 +497,13 @@ fn put_mobj(m: &Mobj) -> Vec<u8> {
     r.0
 }
 
+/// Whether a thing that looks like this can be picked up.
+fn is_gettable(sprite: usize) -> bool {
+    MOBJINFO
+        .iter()
+        .any(|info| info.flags & MF_SPECIAL != 0 && STATES[info.spawnstate].sprite == sprite)
+}
+
 fn get_mobj(f: &Fields) -> Result<Mobj, String> {
     let kind = f.below(128, NUMMOBJTYPES, "kind of thing")?;
     let player = f.index_below(192, MAXPLAYERS + 1, "player")?;
@@ -463,23 +515,30 @@ fn get_mobj(f: &Fields) -> Result<Mobj, String> {
     m.angle = Angle(f.i32(56) as u32);
     m.sprite = f.below(60, NUMSPRITES, "sprite")?;
     m.frame = f.i32(64);
-    m.radius = f.fixed(104);
-    m.height = f.fixed(108);
+    m.radius = Fixed(f.within(104, SIZE, "size of a thing")?);
+    m.height = Fixed(f.within(108, SIZE, "size of a thing")?);
     m.momx = f.fixed(112);
     m.momy = f.fixed(116);
     m.momz = f.fixed(120);
     m.validcount = f.i32(124);
-    m.tics = f.i32(144);
+    m.tics = f.within(144, TICS, "time of a thing")?;
     m.state = f.index_below(152, NUMSTATES, "state of a thing")?;
+    if (S_LIGHTDONE..=S_BFGFLASH2).contains(&m.state) {
+        // Those are the weapons in the hands of players.
+        return Err(bad("state of a thing", m.state));
+    }
     m.flags = f.i32(160);
-    m.health = f.i32(164);
-    m.movedir = f.i32(168);
-    m.movecount = f.i32(172);
+    if m.flags & MF_SPECIAL != 0 && !is_gettable(m.sprite) {
+        return Err(bad("thing to pick up", m.sprite));
+    }
+    m.health = f.within(164, COUNT, "health")?;
+    m.movedir = f.within(168, 0..=DI_NODIR, "direction")?;
+    m.movecount = f.within(172, COUNT, "count")?;
     m.target = None;
-    m.reactiontime = f.i32(184);
-    m.threshold = f.i32(188);
+    m.reactiontime = f.within(184, COUNT, "count")?;
+    m.threshold = f.within(188, COUNT, "count")?;
     m.player = player.checked_sub(1);
-    m.lastlook = f.i32(200);
+    m.lastlook = f.within(200, 0..=MAXPLAYERS as i32 - 1, "player")?;
     m.spawnpoint = MapThing {
         x: f.i16(204),
         y: f.i16(206),
@@ -756,6 +815,9 @@ impl World {
                     let id = self.thinkers.add(Think::Mobj(Box::new(mobj)));
 
                     if let Some(player) = player {
+                        if !self.settings.playeringame[player] {
+                            return Err(bad("player", player));
+                        }
                         self.players[player].mo = Some(id);
                     }
 
