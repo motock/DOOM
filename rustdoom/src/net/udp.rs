@@ -13,12 +13,17 @@ use super::game::Transport;
 pub const DOOMPORT: u16 = 5029;
 /// How many packets from strangers are thrown away at once.
 const MAXSTRANGERS: usize = 64;
+/// More than UDP can carry. Windows takes a packet that is longer than
+/// the room for it as an error, so there is room for every one.
+const MAXDATAGRAM: usize = 65536;
 
 /// The network, with the addresses of the other computers.
 pub struct Udp {
     socket: UdpSocket,
     /// Of node 1 and the ones after it.
     others: Vec<SocketAddrV4>,
+    /// Where a packet arrives.
+    datagram: Vec<u8>,
 }
 
 impl Udp {
@@ -27,7 +32,11 @@ impl Udp {
     pub fn open(port: u16, others: Vec<SocketAddrV4>) -> io::Result<Udp> {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?;
         socket.set_nonblocking(true)?;
-        Ok(Udp { socket, others })
+        Ok(Udp {
+            socket,
+            others,
+            datagram: vec![0; MAXDATAGRAM],
+        })
     }
 
     /// The port taken, for when it was left to the system with 0.
@@ -59,15 +68,13 @@ impl Transport for Udp {
     }
 
     fn receive(&mut self, buffer: &mut [u8]) -> io::Result<Option<(usize, usize)>> {
-        // Longer than any packet, so that one that is too long shows.
-        let mut datagram = [0; 256];
         for _ in 0..MAXSTRANGERS {
-            match self.socket.recv_from(&mut datagram) {
+            match self.socket.recv_from(&mut self.datagram) {
                 Ok((length, from)) => {
                     // (else somebody is sending us something)
                     if let Some(node) = self.node(from) {
                         let kept = length.min(buffer.len());
-                        buffer[..kept].copy_from_slice(&datagram[..kept]);
+                        buffer[..kept].copy_from_slice(&self.datagram[..kept]);
                         return Ok(Some((node, length)));
                     }
                 }
@@ -96,6 +103,10 @@ pub fn address(name: &str) -> Result<SocketAddrV4, String> {
         }
         None => (name, DOOMPORT),
     };
+    // Windows takes no name as this computer.
+    if host.is_empty() {
+        return Err(format!("couldn't find a computer: {name:?} names none"));
+    }
     (host, port)
         .to_socket_addrs()
         .map_err(|err| format!("couldn't find {host}: {err}"))?

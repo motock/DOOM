@@ -98,6 +98,25 @@ fn the_length_of_a_packet_that_is_too_long_shows_it() {
 }
 
 #[test]
+fn a_packet_far_too_long_does_not_hide_the_one_after_it() {
+    // Windows makes an error of a packet that is longer than the room
+    // for it, and the game would end over one from anybody.
+    let (mut one, mut other) = pair();
+    one.send(1, &[9; 1000]);
+    one.send(1, &[7]);
+    let start = Instant::now();
+    let mut buffer = [0; MAXPACKET];
+    let mut lengths = Vec::new();
+    while lengths.len() < 2 {
+        if let Some((_, length)) = other.receive(&mut buffer).unwrap() {
+            lengths.push(length);
+        }
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+    assert_eq!(lengths, [1000, 1]);
+}
+
+#[test]
 fn a_computer_that_is_gone_is_no_error() {
     let (mut one, other) = pair();
     drop(other);
@@ -136,4 +155,10 @@ fn a_port_there_is_not_is_refused() {
 fn a_name_without_a_computer_is_refused() {
     let err = address("").unwrap_err();
     assert!(err.starts_with("couldn't find"), "{err}");
+}
+
+#[test]
+fn a_port_without_a_computer_is_refused() {
+    let err = address(":5030").unwrap_err();
+    assert_eq!(err, "couldn't find a computer: \":5030\" names none");
 }
