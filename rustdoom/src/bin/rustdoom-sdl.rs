@@ -29,11 +29,14 @@ use std::sync::{Arc, Mutex};
 
 #[path = "rustdoom-sdl/audio.rs"]
 mod audio;
+#[path = "rustdoom-sdl/options.rs"]
+mod options;
 #[cfg(feature = "sdl2-mixer")]
 #[path = "rustdoom-sdl/sdl_mixer.rs"]
 mod sdl_mixer;
 
 use audio::AudioDevice;
+use options::Options;
 use rustdoom::automap::KEY_TAB;
 use rustdoom::doom::Doom;
 use rustdoom::game::{
@@ -253,11 +256,23 @@ impl Video {
                 return Err(sdl_error("Could not start SDL video"));
             }
 
+            // Whatever has been made is closed again when one of the
+            // next steps fails and this is dropped.
+            let mut video = Video {
+                window: null_mut(),
+                renderer: null_mut(),
+                frametexture: null_mut(),
+                scaledtexture: null_mut(),
+                framepixels: vec![0; SCREENWIDTH * SCREENHEIGHT],
+                mousebuttonstate: 0,
+                mouseactive: grabmouse,
+            };
+
             let mut flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
             if fullscreen {
                 flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
             }
-            let window = SDL_CreateWindow(
+            video.window = SDL_CreateWindow(
                 c"DOOM".as_ptr(),
                 SDL_WINDOWPOS_CENTERED,
                 SDL_WINDOWPOS_CENTERED,
@@ -265,28 +280,28 @@ impl Video {
                 ASPECT_HEIGHT * multiply,
                 flags,
             );
-            if window.is_null() {
+            if video.window.is_null() {
                 return Err(sdl_error("Could not create a window"));
             }
 
-            let renderer = SDL_CreateRenderer(window, -1, 0);
-            if renderer.is_null() {
+            video.renderer = SDL_CreateRenderer(video.window, -1, 0);
+            if video.renderer.is_null() {
                 return Err(sdl_error("Could not create a renderer"));
             }
 
             // Whatever the size of the window, keep 4:3 with black bars.
-            SDL_RenderSetLogicalSize(renderer, ASPECT_WIDTH, ASPECT_HEIGHT);
+            SDL_RenderSetLogicalSize(video.renderer, ASPECT_WIDTH, ASPECT_HEIGHT);
 
             let quality = c"SDL_RENDER_SCALE_QUALITY".as_ptr();
             SDL_SetHint(quality, c"nearest".as_ptr());
-            let frametexture = SDL_CreateTexture(
-                renderer,
+            video.frametexture = SDL_CreateTexture(
+                video.renderer,
                 SDL_PIXELFORMAT_ARGB8888,
                 SDL_TEXTUREACCESS_STREAMING,
                 SCREENWIDTH as c_int,
                 SCREENHEIGHT as c_int,
             );
-            if frametexture.is_null() {
+            if video.frametexture.is_null() {
                 return Err(sdl_error("Could not create the frame texture"));
             }
 
@@ -294,8 +309,8 @@ impl Video {
             // that is then fitted to the window smoothly. Done without
             // where the renderer can not draw into a texture.
             SDL_SetHint(quality, c"linear".as_ptr());
-            let scaledtexture = SDL_CreateTexture(
-                renderer,
+            video.scaledtexture = SDL_CreateTexture(
+                video.renderer,
                 SDL_PIXELFORMAT_ARGB8888,
                 SDL_TEXTUREACCESS_TARGET,
                 SCREENWIDTH as c_int * 5,
@@ -306,15 +321,7 @@ impl Video {
                 SDL_SetRelativeMouseMode(1);
             }
 
-            Ok(Video {
-                window,
-                renderer,
-                frametexture,
-                scaledtexture,
-                framepixels: vec![0; SCREENWIDTH * SCREENHEIGHT],
-                mousebuttonstate: 0,
-                mouseactive: grabmouse,
-            })
+            Ok(video)
         }
     }
 
@@ -421,15 +428,21 @@ impl Video {
 impl Drop for Video {
     /// `I_ShutdownGraphics`
     fn drop(&mut self) {
-        // SAFETY: each was made by SDL and is destroyed once.
+        // SAFETY: SDL is started; each of these was made by it, if it
+        // is there, and is destroyed once.
         unsafe {
             SDL_SetRelativeMouseMode(0);
-            if !self.scaledtexture.is_null() {
-                SDL_DestroyTexture(self.scaledtexture);
+            for texture in [self.scaledtexture, self.frametexture] {
+                if !texture.is_null() {
+                    SDL_DestroyTexture(texture);
+                }
             }
-            SDL_DestroyTexture(self.frametexture);
-            SDL_DestroyRenderer(self.renderer);
-            SDL_DestroyWindow(self.window);
+            if !self.renderer.is_null() {
+                SDL_DestroyRenderer(self.renderer);
+            }
+            if !self.window.is_null() {
+                SDL_DestroyWindow(self.window);
+            }
             SDL_Quit();
         }
     }
@@ -440,66 +453,6 @@ fn get_time() -> i32 {
     // SAFETY: SDL is started.
     let ms = unsafe { SDL_GetTicks() } as u64;
     (ms * 35 / 1000) as i32
-}
-
-/// What the command line asked for.
-#[derive(Default)]
-struct Options {
-    iwad: Option<PathBuf>,
-    multiply: Option<c_int>,
-    fullscreen: bool,
-    skill: Option<i32>,
-    warp: Option<(i32, i32)>,
-    playdemo: Option<String>,
-    frames: Option<u32>,
-    nosound: bool,
-    nomusic: bool,
-    config: Option<PathBuf>,
-    nomouse: bool,
-    devparm: bool,
-}
-
-fn options() -> Result<Options, String> {
-    let mut options = Options::default();
-    let mut args = std::env::args().skip(1);
-    let number = |args: &mut dyn Iterator<Item = String>, option: &str| {
-        args.next()
-            .and_then(|value| value.parse::<i32>().ok())
-            .ok_or(format!("{option} needs a number"))
-    };
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "-iwad" => {
-                let file = args.next().ok_or("-iwad needs a file")?;
-                options.iwad = Some(PathBuf::from(file));
-            }
-            "-1" => options.multiply = Some(1),
-            "-2" => options.multiply = Some(2),
-            "-3" => options.multiply = Some(3),
-            "-4" => options.multiply = Some(4),
-            "-fullscreen" => options.fullscreen = true,
-            "-skill" => options.skill = Some(number(&mut args, "-skill")?),
-            "-warp" => {
-                let episode = number(&mut args, "-warp")?;
-                let map = number(&mut args, "-warp")?;
-                options.warp = Some((episode, map));
-            }
-            "-playdemo" => {
-                options.playdemo = Some(args.next().ok_or("-playdemo needs a lump")?);
-            }
-            "-frames" => options.frames = Some(number(&mut args, "-frames")? as u32),
-            "-nosound" => options.nosound = true,
-            "-nomusic" => options.nomusic = true,
-            "-config" => {
-                let file = args.next().ok_or("-config needs a file")?;
-                options.config = Some(PathBuf::from(file));
-            }
-            "-nomouse" => options.nomouse = true,
-            "-devparm" => options.devparm = true,
-            other => return Err(format!("unknown option {other}")),
-        }
-    }
-    Ok(options)
 }
 
 /// The WAD file to play, as `IdentifyVersion` looks for one.
@@ -588,7 +541,7 @@ fn open_sound(
 }
 
 fn run() -> Result<(), String> {
-    let options = options()?;
+    let options = Options::parse(std::env::args().skip(1))?;
     let mut wad = Wad::new();
     wad.add_file(find_iwad(&options)?)
         .map_err(|err| err.to_string())?;
