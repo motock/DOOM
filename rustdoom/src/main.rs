@@ -166,7 +166,10 @@ fn shot(path: &str, name: &str, out: &str) -> Result<(), WadError> {
         &mut screen,
     );
 
-    let palette = wad.lump_by_name("PLAYPAL")?;
+    let palette = wad
+        .lump_by_name("PLAYPAL")?
+        .first_chunk::<768>()
+        .ok_or_else(|| WadError::BadLump("PLAYPAL is too short".to_string()))?;
     let mut picture = format!("P6\n{SCREENWIDTH} {SCREENHEIGHT}\n255\n").into_bytes();
     for &pixel in &screen {
         picture.extend_from_slice(&palette[pixel as usize * 3..pixel as usize * 3 + 3]);
