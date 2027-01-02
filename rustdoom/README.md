@@ -159,7 +159,8 @@ the C game does not have.
 
 The shareware game is complete. Still to come: the monsters of DOOM II,
 its other maps and those of the registered game checked against the C
-game, add-on WADs, and network games over the internet.
+game, add-on WADs with more than maps in them, and network games over the
+internet.
 
 ## Installing a release
 
@@ -245,6 +246,7 @@ begin with), `-fullscreen`, `-skill 1-5`, `-warp episode map` and
 `-playdemo lump`, and
 
 - `-nosound` for no sounds and no music, `-nomusic` for no music
+- `-file maps.wad...` for maps of other WAD files; see below
 - `-config file` for another settings file than `~/.doomrc`, which on
   Windows is `.doomrc` in the directory `%USERPROFILE%`
 - `-nomouse` to leave the mouse alone
@@ -256,6 +258,22 @@ menu. W, A, S, D and E work next to them. All but those of the menu and
 the map can be changed in the settings file. The settings are written
 when the game is left. Saved games and screen shots go into the current
 directory.
+
+### Maps of other files
+
+`-file` adds the maps of one or more other WAD files:
+
+    rustdoom-sdl -file my.wad other.wad -warp 1 1
+
+A map in such a file takes the place of the game's map with its name, here
+E1M1, and of two with the same name the one of the last file is played.
+Only maps are taken, for the episodes the game has. A file that has
+anything else in it, such as pictures or sounds, is refused, since half of
+what it was made for would be missing; so is a map that does not fit
+together. A demo of the title that was made on a map that is replaced goes
+astray, as in the C game.
+
+The C game has the same option. It refuses it with the shareware WAD.
 
 ### With others, from the menu
 
@@ -396,6 +414,8 @@ file: at the start of a map, or at the end of a demo when given a demo
 lump such as DEMO1.
 `trace` plays a demo and writes a line for each tic in the format of
 the C game's `-trace`, to compare with the files in `../traces`.
+`map`, `shot` and `trace` take `-file maps.wad...` at their end, as the
+game does.
 
 ## Conventions
 

@@ -26,6 +26,8 @@ const HOME: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 #[derive(Default)]
 pub struct Options {
     pub iwad: Option<PathBuf>,
+    /// The files of maps to add, in this order.
+    pub files: Vec<PathBuf>,
     pub multiply: Option<c_int>,
     pub fullscreen: bool,
     pub skill: Option<i32>,
@@ -107,6 +109,17 @@ impl Options {
                 "-iwad" => {
                     let file = args.next().ok_or("-iwad needs a file")?;
                     options.iwad = Some(PathBuf::from(file));
+                }
+                "-file" => {
+                    // the parms after p are wadfile names, until end of
+                    // parms or another - preceded parm
+                    let before = options.files.len();
+                    while let Some(file) = args.next_if(|arg| !arg.starts_with('-')) {
+                        options.files.push(PathBuf::from(file));
+                    }
+                    if options.files.len() == before {
+                        return Err("-file needs a file".to_string());
+                    }
                 }
                 "-1" => options.multiply = Some(1),
                 "-2" => options.multiply = Some(2),

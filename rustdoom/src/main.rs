@@ -9,10 +9,15 @@
 //!                                      picture file
 //!     rustdoom trace doom1.wad DEMO1   play a demo and write the state
 //!                                      after each tic
+//!
+//! `-file maps.wad...` at the end of the last three adds the maps of
+//! other WAD files, which take the place of the game's.
 
+use std::path::Path;
 use std::process::ExitCode;
 
-use rustdoom::level::Level;
+use rustdoom::addons::add_maps;
+use rustdoom::level::{map_numbers, Level};
 use rustdoom::play::demo::Demo;
 use rustdoom::play::{GameMode, GameSettings, Skill, World};
 use rustdoom::rdata::{Pictures, RenderData};
@@ -24,6 +29,7 @@ fn usage() -> ExitCode {
     eprintln!("       rustdoom map <file.wad> <map name, such as E1M1>");
     eprintln!("       rustdoom shot <file.wad> <map name or demo lump> <picture.ppm>");
     eprintln!("       rustdoom trace <file.wad> <demo lump, such as DEMO1>");
+    eprintln!("the last three may end in: -file <maps.wad>...");
     ExitCode::from(2)
 }
 
@@ -42,9 +48,22 @@ fn lumps(path: &str) -> Result<(), WadError> {
     Ok(())
 }
 
-fn map(path: &str, name: &str) -> Result<(), WadError> {
+/// The WAD file of the game with the maps of the others on top.
+fn open(path: &str, files: &[&str]) -> Result<Wad, WadError> {
     let mut wad = Wad::new();
     wad.add_file(path)?;
+    if !files.is_empty() {
+        let pictures = RenderData::new(&wad)?;
+        let mode = game_mode(&wad);
+        for file in files {
+            add_maps(&mut wad, &pictures, mode, Path::new(file))?;
+        }
+    }
+    Ok(wad)
+}
+
+fn map(path: &str, name: &str, files: &[&str]) -> Result<(), WadError> {
+    let wad = open(path, files)?;
     let data = RenderData::new(&wad)?;
     let pictures = Pictures {
         wad: &wad,
@@ -74,9 +93,8 @@ fn map(path: &str, name: &str) -> Result<(), WadError> {
 
 /// Plays a demo and writes the state after each tic, in the format of
 /// the C game's `-trace`.
-fn trace(path: &str, name: &str) -> Result<(), WadError> {
-    let mut wad = Wad::new();
-    wad.add_file(path)?;
+fn trace(path: &str, name: &str, files: &[&str]) -> Result<(), WadError> {
+    let wad = open(path, files)?;
     let data = RenderData::new(&wad)?;
     let pictures = Pictures {
         wad: &wad,
@@ -97,16 +115,6 @@ fn trace(path: &str, name: &str) -> Result<(), WadError> {
     Ok(())
 }
 
-/// The episode and map of a name such as E1M1.
-fn map_numbers(name: &str) -> Option<(i32, i32)> {
-    match name.to_ascii_uppercase().as_bytes() {
-        [b'E', e @ b'1'..=b'9', b'M', m @ b'1'..=b'9'] => {
-            Some(((e - b'0') as i32, (m - b'0') as i32))
-        }
-        _ => None,
-    }
-}
-
 /// The registered and the retail game have a map the shareware game
 /// lacks.
 fn game_mode(wad: &Wad) -> GameMode {
@@ -120,13 +128,12 @@ fn game_mode(wad: &Wad) -> GameMode {
 /// Draws the view of the player with things and weapon, at the start
 /// of a map or at the end of a demo, and writes it as a PPM picture in
 /// the game's colors.
-fn shot(path: &str, name: &str, out: &str) -> Result<(), WadError> {
-    let mut wad = Wad::new();
-    wad.add_file(path)?;
+fn shot(path: &str, name: &str, out: &str, files: &[&str]) -> Result<(), WadError> {
+    let wad = open(path, files)?;
     let mut data = RenderData::new(&wad)?;
 
     // A map by its name, or a demo played to its end.
-    let mut world = if let Some((episode, map)) = map_numbers(name) {
+    let mut world = if let Some((episode, map)) = map_numbers(name, false) {
         let settings = GameSettings::single_player(game_mode(&wad), Skill::Medium, episode, map);
         World::new(
             &wad,
@@ -182,11 +189,18 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
 
-    let result = match args[..] {
-        ["lumps", path] => lumps(path),
-        ["map", path, name] => map(path, name),
-        ["shot", path, name, out] => shot(path, name, out),
-        ["trace", path, name] => trace(path, name),
+    // What follows -file are files, to the end.
+    let (args, files) = match args.iter().position(|&arg| arg == "-file") {
+        Some(at) if at + 1 == args.len() => return usage(),
+        Some(at) => (&args[..at], &args[at + 1..]),
+        None => (&args[..], &[][..]),
+    };
+
+    let result = match *args {
+        ["lumps", path] if files.is_empty() => lumps(path),
+        ["map", path, name] => map(path, name, files),
+        ["shot", path, name, out] => shot(path, name, out, files),
+        ["trace", path, name] => trace(path, name, files),
         _ => return usage(),
     };
 

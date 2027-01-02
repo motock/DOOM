@@ -1,7 +1,8 @@
 //! The game in a window, through SDL2: the part `i_video.c` and the
 //! main loop of `d_main.c` play in the C program.
 //!
-//!     rustdoom-sdl [-iwad file.wad] [-1|-2|-3|-4] [-fullscreen]
+//!     rustdoom-sdl [-iwad file.wad] [-file maps.wad...]
+//!                  [-1|-2|-3|-4] [-fullscreen]
 //!                  [-skill 1-5] [-warp episode map]
 //!                  [-playdemo lump] [-frames count] [-nosound] [-nomusic]
 //!                  [-config file] [-nomouse] [-devparm]
@@ -10,7 +11,8 @@
 //!                   [-nomonsters] [-respawn]]
 //!
 //! Without `-iwad` the WAD file is looked for in the directory named
-//! by DOOMWADDIR, or else in the current one. The digit options set
+//! by DOOMWADDIR, or else in the current one. `-file` adds maps of other
+//! WAD files, which take the place of the game's. The digit options set
 //! how many times the window is larger than the picture (3 to begin
 //! with). `-frames` ends the program after that many frames, for
 //! trying it out. `-nosound` plays no sounds and no music,
@@ -47,6 +49,7 @@ mod sdl_mixer;
 
 use audio::AudioDevice;
 use options::Options;
+use rustdoom::addons::add_maps;
 use rustdoom::automap::KEY_TAB;
 use rustdoom::doom::Doom;
 use rustdoom::game::{
@@ -65,6 +68,7 @@ use rustdoom::net::running::Running;
 use rustdoom::net::session::{Places, Session};
 use rustdoom::net::setup::NetStart;
 use rustdoom::play::{GameMode, Skill};
+use rustdoom::rdata::RenderData;
 use rustdoom::render::{SCREENHEIGHT, SCREENWIDTH};
 use rustdoom::sounds::mixer::Mixer;
 use rustdoom::sounds::player::SoundPlayer;
@@ -611,6 +615,12 @@ fn run() -> Result<(), String> {
     let iwad = find_iwad(&options)?;
     wad.add_file(&iwad).map_err(|err| err.to_string())?;
     let mode = game_mode(&wad);
+    if !options.files.is_empty() {
+        let pictures = RenderData::new(&wad).map_err(|err| err.to_string())?;
+        for file in &options.files {
+            add_maps(&mut wad, &pictures, mode, file).map_err(|err| err.to_string())?;
+        }
+    }
 
     let file = options.settings_file(|name| std::env::var_os(name));
     let mut settings = load_settings(file.as_deref())?;
