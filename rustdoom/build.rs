@@ -36,7 +36,9 @@ const FINALE: [&str; 27] = [
     "CC_HERO",
 ];
 
-const MENU: [&str; 20] = [
+const MENU: [&str; 22] = [
+    "DETAILHI",
+    "DETAILLO",
     "LOADNET",
     "QLOADNET",
     "QSAVESPOT",

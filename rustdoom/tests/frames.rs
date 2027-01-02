@@ -57,7 +57,7 @@ fn check_map(name: &str, views: &str, expected: usize) {
         if words[0] == "#" {
             let numbers = |from: usize| words[from..].iter().map(|w| w.parse::<i32>().unwrap());
             match words[1] {
-                "blocks" => renderer.set_view_size(words[2].parse().unwrap()),
+                "blocks" => renderer.set_view_size(words[2].parse().unwrap(), 0),
                 "sector" => {
                     let v: Vec<i32> = numbers(2).collect();
                     let sector = &mut level.sectors[v[0] as usize];

@@ -11,7 +11,10 @@
 //! can see through, such as gratings, and the player's weapon (see
 //! `things`).
 //!
-//! Not done here yet: low detail mode.
+//! In low detail mode the view has half as many columns, and each is
+//! drawn two pixels wide. The original has drawing functions of their
+//! own for it (`R_DrawColumnLow` and the like); here the same ones
+//! draw a column `Renderer::pixels` wide.
 
 mod things;
 
@@ -174,7 +177,7 @@ pub struct Renderer {
     centerxfrac: Fixed,
     centeryfrac: Fixed,
     projection: Fixed,
-    /// 0 for high detail. Low detail (1) is not done yet.
+    /// 0 for high detail, 1 for low.
     detailshift: u32,
 
     // Tables that depend on the size of the view.
@@ -620,7 +623,7 @@ impl Renderer {
             translationtables: things::init_translation_tables(),
         };
 
-        renderer.set_view_size(10);
+        renderer.set_view_size(10, 0);
         renderer.init_light_tables();
         Ok(renderer)
     }
@@ -638,8 +641,9 @@ impl Renderer {
 
     /// `R_ExecuteSetViewSize`: sets the size of the view, from 3
     /// (smallest) to 10 (as wide as the screen, above the status bar)
-    /// and 11 (the whole screen).
-    pub fn set_view_size(&mut self, blocks: i32) {
+    /// and 11 (the whole screen), and its detail, 0 for high and 1 for
+    /// low.
+    pub fn set_view_size(&mut self, blocks: i32, detail: u32) {
         if blocks == 11 {
             self.scaledviewwidth = SCREENWIDTH as i32;
             self.viewheight = SCREENHEIGHT as i32;
@@ -648,7 +652,7 @@ impl Renderer {
             self.viewheight = (blocks * 168 / 10) & !7;
         }
 
-        self.detailshift = 0;
+        self.detailshift = detail;
         self.viewwidth = self.scaledviewwidth >> self.detailshift;
 
         self.centery = self.viewheight / 2;
@@ -2048,7 +2052,6 @@ impl Renderer {
         self.ds_x1 = x1;
         self.ds_x2 = x2;
 
-        // high or low detail
         self.draw_span(screen, source);
     }
 
@@ -2148,9 +2151,15 @@ impl Renderer {
     // r_draw
     //
 
-    /// Where a pixel of the view is in the screen.
+    /// Where a column of the view has its left pixel in the screen.
     fn screen_at(&self, x: i32, y: i32) -> usize {
-        (y + self.viewwindowy) as usize * SCREENWIDTH + (self.viewwindowx + x) as usize
+        let x = self.viewwindowx + (x << self.detailshift);
+        (y + self.viewwindowy) as usize * SCREENWIDTH + x as usize
+    }
+
+    /// How many pixels wide a column is drawn: two in low detail.
+    fn pixels(&self) -> usize {
+        1 << self.detailshift
     }
 
     /// `R_DrawColumn`: a column is a vertical slice/span from a wall
@@ -2170,6 +2179,7 @@ impl Renderer {
         }
 
         let colormap = &self.colormaps[self.dc_colormap..self.dc_colormap + 256];
+        let pixels = self.pixels();
         let mut dest = self.screen_at(self.dc_x, self.dc_yl);
 
         // Determine scaling,
@@ -2187,7 +2197,7 @@ impl Renderer {
                 .get(((frac.0 >> FRACBITS) & 127) as usize)
                 .copied()
                 .unwrap_or(0);
-            screen[dest] = colormap[texel as usize];
+            screen[dest..dest + pixels].fill(colormap[texel as usize]);
 
             dest += SCREENWIDTH;
             frac += fracstep;
@@ -2216,6 +2226,7 @@ impl Renderer {
             return;
         }
 
+        let pixels = self.pixels();
         let mut dest = self.screen_at(self.dc_x, self.dc_yl);
 
         // Looks like an attempt at dithering, using the colormap #6
@@ -2224,13 +2235,15 @@ impl Renderer {
             // Lookup framebuffer, and retrieve a pixel that is either
             //  one column left or right of the current one. Add index
             //  from colormap to index.
-            let from = if FUZZBELOW[self.fuzzpos] {
-                dest + SCREENWIDTH
-            } else {
-                dest.wrapping_sub(SCREENWIDTH)
-            };
-            let pixel = screen.get(from).copied().unwrap_or(0);
-            screen[dest] = self.colormaps[6 * 256 + pixel as usize];
+            for dest in dest..dest + pixels {
+                let from = if FUZZBELOW[self.fuzzpos] {
+                    dest + SCREENWIDTH
+                } else {
+                    dest.wrapping_sub(SCREENWIDTH)
+                };
+                let pixel = screen.get(from).copied().unwrap_or(0);
+                screen[dest] = self.colormaps[6 * 256 + pixel as usize];
+            }
 
             // Clamp table lookup index.
             self.fuzzpos += 1;
@@ -2255,6 +2268,7 @@ impl Renderer {
 
         let colormap = &self.colormaps[self.dc_colormap..self.dc_colormap + 256];
         let translation = &self.translationtables[table..table + 256];
+        let pixels = self.pixels();
         let mut dest = self.screen_at(self.dc_x, self.dc_yl);
 
         // Looks familiar.
@@ -2272,7 +2286,7 @@ impl Renderer {
                 .get((frac.0 >> FRACBITS) as usize)
                 .copied()
                 .unwrap_or(0);
-            screen[dest] = colormap[translation[texel as usize] as usize];
+            screen[dest..dest + pixels].fill(colormap[translation[texel as usize] as usize]);
             dest += SCREENWIDTH;
 
             frac += fracstep;
@@ -2286,6 +2300,7 @@ impl Renderer {
         let colormap = &self.colormaps[self.ds_colormap..self.ds_colormap + 256];
         let mut xfrac = self.ds_xfrac;
         let mut yfrac = self.ds_yfrac;
+        let pixels = self.pixels();
         let mut dest = self.screen_at(self.ds_x1, self.ds_y);
 
         // We do not check for zero spans here?
@@ -2298,8 +2313,8 @@ impl Renderer {
             // Lookup pixel from flat texture tile,
             //  re-index using light/colormap.
             let texel = source.get(spot as usize).copied().unwrap_or(0);
-            screen[dest] = colormap[texel as usize];
-            dest += 1;
+            screen[dest..dest + pixels].fill(colormap[texel as usize]);
+            dest += pixels;
 
             // Next step in u,v.
             xfrac += self.ds_xstep;
