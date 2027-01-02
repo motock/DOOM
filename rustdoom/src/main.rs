@@ -14,7 +14,7 @@
 //!                                      draw a frame for each tic, and
 //!                                      tell how many that were a second
 //!
-//! `-file maps.wad...` at the end of the last three adds the maps of
+//! `-file maps.wad...` at the end of `map`, `shot` and `trace` adds the maps of
 //! other WAD files, which take the place of the game's.
 
 use std::path::Path;
@@ -36,7 +36,7 @@ fn usage() -> ExitCode {
     eprintln!("       rustdoom shot <file.wad> <map name or demo lump> <picture.ppm>");
     eprintln!("       rustdoom trace <file.wad> <demo lump, such as DEMO1>");
     eprintln!("       rustdoom timedemo <file.wad> <demo lump>");
-    eprintln!("the last three may end in: -file <maps.wad>...");
+    eprintln!("map, shot and trace may end in: -file <maps.wad>...");
     ExitCode::from(2)
 }
 
