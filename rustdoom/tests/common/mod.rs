@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod lobby;
+pub mod menus;
 pub mod party;
 pub mod saved;
 pub mod scenario;
