@@ -12,8 +12,10 @@
 //   -script shot    take a picture of the screen at tic 100
 //   -script detail  change the detail and the size of the view
 //   -script turn    turn the player of demo2 half round at its ninth tic
+//   -script duel    play a network game with keys, until the tic -tics says
 //   -script spawn   write a trace line for five maps as they are set up
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "doomdef.h"
@@ -221,6 +223,34 @@ static void Settings (void)
     I_Error ("written");
 }
 
+// Presses and lets go of keys that look random, others for each player.
+// When they get to the players is up to the network, but every game gets
+// them in the same tic.
+static void Duel (void)
+{
+    static const int	keys[] = {KEY_UPARROW, KEY_RCTRL, KEY_UPARROW, ' ',
+				  KEY_LEFTARROW, KEY_RIGHTARROW, KEY_RSHIFT};
+    static boolean	held[sizeof(keys)/sizeof(keys[0])];
+    static unsigned	seed;
+    int			p = M_CheckParm ("-tics");
+    unsigned		i;
+
+    if (!p || p >= myargc-1)
+	I_Error ("-tics: no number");
+    if (gametic == atoi (myargv[p+1]))
+	I_Error ("played");
+    if (gametic % 8)
+	return;
+    for (i=0 ; i<sizeof(keys)/sizeof(keys[0]) ; i++)
+    {
+	seed = (seed + consoleplayer + 1)*1103515245 + 12345;
+	if (held[i] == (seed>>16 & 1))
+	    continue;
+	held[i] = !held[i];
+	Key (held[i] ? ev_keydown : ev_keyup, keys[i]);
+    }
+}
+
 static void Spawn (void)
 {
     static const int	maps[5][2] = {{2,5}, {2,3}, {2,7}, {4,8}, {0,1}};
@@ -255,6 +285,8 @@ void T_Ticker (void)
 	Detail ();
     else if (!strcmp (script, "turn"))
 	Turn ();
+    else if (!strcmp (script, "duel"))
+	Duel ();
     else if (!strcmp (script, "spawn"))
 	Spawn ();
     else if (!strcmp (script, "save") && gametic == 1000)

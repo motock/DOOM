@@ -88,6 +88,16 @@ FNV-1a hash of what it makes of each song of the WAD. It needs neither
 SDL2 nor SDL2_mixer.
 
 
+Two games on one machine
+
+  traces/duel.sh [<tics>]
+
+builds the C game and has two of it play each other through the local
+network device, with keys that script.c presses. Their traces have to be
+the same. This runs as fast as the clock: 350 tics, which it plays when
+it is not told otherwise, take ten seconds.
+
+
 Packets of the network game
 
   traces/packet.sh > rustdoom/tests/net/packets.txt
