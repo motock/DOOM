@@ -64,6 +64,12 @@ and writes these traces there. It needs what building the game needs.
       each frame. The same as rustdoom/tests/demos/detail1.txt, but for
       the frame before tic 2881: there the game draws a pixel from
       memory behind a picture, which is not the same in every build
+  turn.txt
+      the first 99 tics of demo2 with its player turned half round: a
+      hash of each frame. The same as rustdoom/tests/demos/turn.txt. In
+      eleven of the frames the game reads past the end of the table
+      finetangent, and gets the start of finesine. gcc -O2 puts another
+      table there, so record this file with clang
 
 What is done to the game in flow.txt and those after it is in script.c,
 and the sounds are written by sound.c. Neither is part of the game.

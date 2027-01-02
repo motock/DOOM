@@ -6,8 +6,8 @@
 #
 # writes demo1.txt, demo2.txt, demo3.txt, flow.txt, save.txt,
 # cheats.txt, spawn.txt, mix*.txt, music.txt, default.cfg, some.cfg,
-# shot.pcx and detail.txt there, and for each demo and changed WAD in
-# <scenarios>/<name> a <name>.txt. See README.
+# shot.pcx, detail.txt and turn.txt there, and for each demo and changed
+# WAD in <scenarios>/<name> a <name>.txt. See README.
 set -eu
 
 [ $# -eq 1 ] || [ $# -eq 2 ] || { echo "usage: $0 <directory> [<scenarios>]" >&2; exit 2; }
@@ -94,6 +94,8 @@ play DOOM00.pcx -nosound -timedemo demo1 -script shot
 mv DOOM00.pcx "$out/shot.pcx"
 play "$out/detail.txt" -nosound -timedemo demo1 -script detail \
 	-frames "$out/detail.txt"
+play "$out/turn.txt" -nosound -timedemo demo2 -script turn \
+	-frames "$out/turn.txt"
 
 if [ -n "$scenarios" ]; then
 	for wads in "$scenarios"/*; do
