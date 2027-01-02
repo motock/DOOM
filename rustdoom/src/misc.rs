@@ -5,6 +5,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+pub mod net_settings;
 pub mod settings;
 
 /// `M_WriteFile`, but the file is either written whole or left as it
