@@ -6,6 +6,7 @@
 
 mod common;
 
+use common::random_map::random_map;
 use common::shareware_wad;
 use rustdoom::mapmaker::lines::{lines, sector_at, Line};
 use rustdoom::mapmaker::nodes::{build, Child, Node, Tree};
@@ -196,6 +197,21 @@ fn a_sector_inside_of_another_is_found() {
          sector pit like hall\nfloor -32 FLOOR4_8\narea 128,256 256,384 384,256 256,128\n"
     );
     assert!(check(&text) > 300);
+}
+
+#[test]
+fn maps_made_by_chance_are_divided_right() {
+    let mut looked = 0;
+    for seed in 0..60 {
+        looked += check(&random_map(seed));
+    }
+    assert!(looked > 20_000, "{looked}");
+}
+
+#[test]
+fn the_same_map_gives_the_same_tree() {
+    let text = random_map(7);
+    assert_eq!(made(&text).2, made(&text).2);
 }
 
 #[test]

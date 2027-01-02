@@ -4,9 +4,11 @@
 pub mod lobby;
 pub mod menus;
 pub mod party;
+pub mod random_map;
 pub mod saved;
 pub mod scenario;
 pub mod spoil;
+pub mod views;
 pub mod wires;
 
 use std::path::PathBuf;
