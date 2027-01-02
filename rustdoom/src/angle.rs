@@ -5,6 +5,8 @@
 
 use std::ops::{Add, AddAssign, Neg, Sub, SubAssign};
 
+use crate::fixed::Fixed;
+
 /// An angle in units of 1/2^32 of a circle, counterclockwise from east.
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Debug)]
 pub struct Angle(pub u32);
@@ -26,6 +28,14 @@ impl Angle {
     #[inline]
     pub const fn fine(self) -> usize {
         (self.0 >> ANGLETOFINESHIFT) as usize
+    }
+
+    /// An angle on the way from this one to another, the shorter way
+    /// round: this one when `fraction` is 0, and the other when it is 1.
+    #[inline]
+    pub fn toward(self, other: Angle, fraction: Fixed) -> Angle {
+        let turn = Fixed((other - self).0 as i32);
+        self + Angle(turn.mul(fraction).0 as u32)
     }
 }
 
@@ -76,6 +86,18 @@ mod tests {
         assert_eq!(ANG270 + ANG180, ANG90);
         assert_eq!(Angle(0) - ANG90, ANG270);
         assert_eq!(-ANG90, ANG270);
+    }
+
+    #[test]
+    fn on_the_way_to_another_angle() {
+        use crate::fixed::FRACUNIT;
+        let half = Fixed(FRACUNIT.0 / 2);
+        // Over east, where the numbers start again.
+        let (from, to) = (-ANG45, ANG45);
+        assert_eq!(from.toward(to, Fixed::ZERO), from);
+        assert_eq!(from.toward(to, half), Angle(0));
+        assert_eq!(to.toward(from, half), Angle(0));
+        assert_eq!(from.toward(to, FRACUNIT), to);
     }
 
     #[test]

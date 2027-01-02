@@ -15,6 +15,7 @@ mod inter;
 pub mod lights;
 pub mod map;
 pub mod mobj;
+pub mod motion;
 pub mod plats;
 pub mod player;
 mod pspr;
@@ -286,6 +287,10 @@ pub struct World {
     /// from those that do not affect play, so this is told in what
     /// the status bar shows.
     pub sound_starts: bool,
+    /// The things that were put somewhere else in the last tic without a
+    /// way in between, for whoever draws the way of the others. Nothing
+    /// in the play asks for them.
+    pub teleported: Vec<ThinkerId>,
     /// Set when the player at the screen is put in the level: the
     /// status bar is to start over (`ST_Start`).
     pub st_start: bool,
@@ -377,6 +382,7 @@ impl World {
             st_start: false,
             am_stop: false,
             sounds: Vec::new(),
+            teleported: Vec::new(),
             snd_sfx_volume: carry.snd_sfx_volume,
             sound_starts: carry.sound_starts,
             unported: Vec::new(),

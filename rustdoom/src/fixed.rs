@@ -71,6 +71,13 @@ impl Fixed {
     pub const fn abs(self) -> Fixed {
         Fixed(self.0.wrapping_abs())
     }
+
+    /// A number on the way from this one to another: this one when
+    /// `fraction` is 0, and the other when it is 1.
+    #[inline]
+    pub fn toward(self, other: Fixed, fraction: Fixed) -> Fixed {
+        self + (other - self).mul(fraction)
+    }
 }
 
 impl Add for Fixed {
@@ -144,6 +151,17 @@ mod tests {
         assert_eq!(Fixed::MAX + Fixed(1), Fixed::MIN);
         assert_eq!(Fixed::MIN - Fixed(1), Fixed::MAX);
         assert_eq!(-Fixed::MIN, Fixed::MIN);
+    }
+
+    #[test]
+    fn on_the_way_to_another_number() {
+        let (from, to) = (Fixed(-7), Fixed::from_int(-3));
+        assert_eq!(from.toward(to, Fixed::ZERO), from);
+        assert_eq!(from.toward(to, FRACUNIT), to);
+        assert_eq!(
+            Fixed::from_int(4).toward(Fixed::from_int(8), Fixed(FRACUNIT.0 / 4)),
+            Fixed::from_int(5)
+        );
     }
 
     // Expected values below come from FixedMul, FixedDiv and SlopeDiv
