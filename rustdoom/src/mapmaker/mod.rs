@@ -1,0 +1,51 @@
+//! Makes maps out of a text that a person can write, and review in a
+//! diff. The README tells how such a text is written. The original has
+//! nothing like it: its maps came from an editor and a node builder that
+//! were not released with it.
+//!
+//! - [`text`]: reads the text
+
+use std::fmt;
+
+pub mod text;
+
+/// What is wrong with a text, and where.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MapError {
+    /// The line of the text, from 1, or 0 for the whole of it.
+    pub line: usize,
+    pub what: String,
+}
+
+impl MapError {
+    pub(crate) fn new(line: usize, what: impl Into<String>) -> MapError {
+        MapError {
+            line,
+            what: what.into(),
+        }
+    }
+}
+
+impl fmt::Display for MapError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.line {
+            0 => write!(f, "{}", self.what),
+            line => write!(f, "line {line}: {}", self.what),
+        }
+    }
+}
+
+impl std::error::Error for MapError {}
+
+/// A corner, in the units of the map.
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Point {
+    pub x: i32,
+    pub y: i32,
+}
+
+impl fmt::Display for Point {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{},{}", self.x, self.y)
+    }
+}

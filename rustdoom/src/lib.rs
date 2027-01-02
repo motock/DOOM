@@ -39,6 +39,8 @@
 //! - [`video`] and [`wipe`]: drawing pictures and the melt between
 //!   screens (`v_video.c`, `f_wipe.c`)
 //! - [`doom`]: a tic and a frame of everything (`d_main.c`)
+//! - [`mapmaker`]: makes maps out of a text that describes them. The
+//!   game does not need it
 
 pub mod addons;
 pub mod angle;
@@ -52,6 +54,7 @@ pub mod hud;
 pub mod info;
 pub mod intermission;
 pub mod level;
+pub mod mapmaker;
 pub mod menu;
 pub mod misc;
 pub mod music;
