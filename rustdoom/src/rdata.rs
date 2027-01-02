@@ -134,6 +134,12 @@ fn long(data: &[u8], at: usize) -> i32 {
     i32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
 }
 
+/// The most work all textures may be together: for each, its columns
+/// times its patches. The shareware game comes to 58,328. A texture's
+/// definition is small and can be named any number of times, so without
+/// this a small file could ask for any amount of memory and time.
+const MAXCOLUMNS: usize = 1 << 22;
+
 fn bad(what: String) -> WadError {
     WadError::BadLump(what)
 }
@@ -146,6 +152,22 @@ fn patch_width(patch: &[u8]) -> i32 {
 /// Where column `x` of a patch lump starts.
 fn patch_columnofs(patch: &[u8], x: i32) -> i32 {
     long(patch, 8 + 4 * x as usize)
+}
+
+/// The pixels of a patch are trusted to be there when a texture is put
+/// together: a patch has a place for each of its columns, and each of
+/// these is in the lump. (Where a column ends is seen when it is read.)
+fn check_patch(patch: &[u8]) -> bool {
+    if patch.len() < 8 {
+        return false;
+    }
+    let columns = patch_width(patch).max(0) as usize;
+    patch.len() >= 8 + 4 * columns
+        && patch[8..8 + 4 * columns]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|&ofs| (0..patch.len() as i32).contains(&i32::from_le_bytes(ofs)))
 }
 
 impl RenderData {
@@ -400,6 +422,7 @@ fn init_textures(wad: &Wad) -> Result<Vec<Texture>, WadError> {
     }
 
     let mut textures = Vec::new();
+    let mut allcolumns = 0;
     for maptex in lumps {
         if maptex.len() < 4 {
             return Err(bad("R_InitTextures: bad texture directory".to_string()));
@@ -424,6 +447,21 @@ fn init_textures(wad: &Wad) -> Result<Vec<Texture>, WadError> {
                 return Err(bad("R_InitTextures: bad texture directory".to_string()));
             }
 
+            // The original goes wrong in its own way on each of these.
+            let refused = |why| {
+                bad(format!(
+                    "R_InitTextures: texture {} {why}",
+                    lump_name_str(&lump_name_from_bytes(&name))
+                ))
+            };
+            if width <= 0 || height <= 0 {
+                return Err(refused(format!("is {width} by {height}")));
+            }
+            allcolumns += width as usize * patchcount.max(1);
+            if allcolumns > MAXCOLUMNS {
+                return Err(refused("is one too many".to_string()));
+            }
+
             // origin x, origin y, patch, and two unused numbers
             let mut patches = Vec::with_capacity(patchcount);
             for mpatch in mtexture[22..22 + patchcount * 10].chunks_exact(10) {
@@ -438,6 +476,10 @@ fn init_textures(wad: &Wad) -> Result<Vec<Texture>, WadError> {
                             lump_name_str(&name)
                         ))
                     })?;
+                if !check_patch(wad.lump(patch)) {
+                    let patch = lump_name_str(wad.lump_name(patch));
+                    return Err(refused(format!("has a patch that is cut short: {patch}")));
+                }
                 patches.push(TexPatch {
                     originx: short(mpatch, 0) as i32,
                     originy: short(mpatch, 2) as i32,
@@ -450,7 +492,7 @@ fn init_textures(wad: &Wad) -> Result<Vec<Texture>, WadError> {
                 j <<= 1;
             }
 
-            let columns = width.max(0) as usize;
+            let columns = width as usize;
             textures.push(Texture {
                 name,
                 width,
@@ -491,7 +533,7 @@ fn generate_lookup(texture: &mut Texture, texnum: usize, wad: &Wad) -> Result<()
     //  that are covered by more than one patch.
     // Fill in the lump / offset, so columns
     //  with only a single patch are all done.
-    let mut patchcount = vec![0u8; width.max(0) as usize];
+    let mut patchcount = vec![0u8; width as usize];
 
     for patch in &texture.patches {
         let realpatch = wad.lump(patch.patch);
@@ -505,7 +547,7 @@ fn generate_lookup(texture: &mut Texture, texnum: usize, wad: &Wad) -> Result<()
         }
     }
 
-    for x in 0..width.max(0) as usize {
+    for x in 0..width as usize {
         if patchcount[x] == 0 {
             // The original prints this and leaves the rest of the
             // texture as it is.
@@ -570,13 +612,17 @@ fn generate_composite(texture: &Texture, wad: &Wad) -> Vec<u8> {
 ///
 /// A patch column is a list of posts, runs of pixels: the row the run
 /// starts at, its length, a spare byte, the pixels, and another spare
-/// byte. A starting row of 255 ends the list.
+/// byte. A starting row of 255 ends the list. (So does the end of the
+/// lump here; the original goes on into the lump behind it.)
 fn draw_column_in_cache(mut patch: &[u8], cache: &mut [u8], originy: i32, cacheheight: i32) {
-    while patch[0] != 0xff {
-        let length = patch[1] as usize;
-        let source = &patch[3..];
-        let mut count = length as i32;
-        let mut position = originy + patch[0] as i32;
+    while let [topdelta, length, _, source @ ..] = patch {
+        if *topdelta == 0xff {
+            break;
+        }
+        let length = *length as usize;
+        let source = &source[..length.min(source.len())];
+        let mut count = source.len() as i32;
+        let mut position = originy + *topdelta as i32;
 
         if position < 0 {
             count += position;
@@ -592,6 +638,6 @@ fn draw_column_in_cache(mut patch: &[u8], cache: &mut [u8], originy: i32, cacheh
             cache[position..position + count].copy_from_slice(&source[..count]);
         }
 
-        patch = &patch[length + 4..];
+        patch = patch.get(length + 4..).unwrap_or(&[]);
     }
 }
