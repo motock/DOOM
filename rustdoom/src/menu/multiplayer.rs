@@ -26,7 +26,7 @@ use crate::wad::{Wad, WadError};
 /// Where the values stand, from the left of the menu.
 const VALUES: i32 = 88;
 /// From the top of a line to the letters in it, which are less high.
-const TEXTDOWN: i32 = 4;
+pub(super) const TEXTDOWN: i32 = 4;
 /// The left and the right edge of the black behind the words.
 const BOX: (i32, i32) = (16, 304);
 /// Where the black has to end. The status bar under it is drawn only
@@ -193,7 +193,7 @@ pub(super) fn map_name((episode, map): (i32, i32), mode: GameMode) -> String {
 
 /// Makes a part of the screen black. The letters are dark, and are hard
 /// to read on most pictures.
-fn blacken(screen: &mut [u8], (left, right): (i32, i32), (top, bottom): (i32, i32)) {
+pub(super) fn blacken(screen: &mut [u8], (left, right): (i32, i32), (top, bottom): (i32, i32)) {
     let rows = &mut screen.as_chunks_mut::<SCREENWIDTH>().0;
     for row in &mut rows[top as usize..bottom as usize] {
         row[left as usize..right as usize].fill(0);

@@ -11,8 +11,16 @@ use std::path::{Path, PathBuf};
 
 use super::{read_file, write_file};
 
-/// The most bytes that are read: the file has two short lines.
-const LIMIT: u64 = 4096;
+/// The most bytes that are read: the file has a few short lines.
+pub(super) const LIMIT: u64 = 4096;
+
+/// The value of a name: the rest of the first line that begins with it.
+/// Empty if there is none.
+pub(super) fn value(text: &str, name: &str) -> String {
+    let mut lines = text.lines().filter_map(|line| line.split_once(' '));
+    let found = lines.find(|(is, _)| *is == name);
+    found.map_or(String::new(), |(_, value)| value.trim().to_string())
+}
 
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct NetSettings {
@@ -33,14 +41,9 @@ impl NetSettings {
     /// passed over, and the first line of a name counts.
     pub fn parse(file: &[u8]) -> NetSettings {
         let text = String::from_utf8_lossy(file);
-        let value = |name: &str| {
-            let mut lines = text.lines().filter_map(|line| line.split_once(' '));
-            let found = lines.find(|(is, _)| *is == name);
-            found.map_or(String::new(), |(_, value)| value.trim().to_string())
-        };
         NetSettings {
-            name: value("name"),
-            address: value("address"),
+            name: value(&text, "name"),
+            address: value(&text, "address"),
         }
     }
 

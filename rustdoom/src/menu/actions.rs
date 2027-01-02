@@ -404,6 +404,7 @@ impl Menu {
             Routine::SfxVol => self.sfx_vol(choice),
             Routine::MusicVol => self.music_vol(choice),
             Routine::ChangeDetail => self.change_detail(game),
+            Routine::SmoothMotion => self.smooth = !self.smooth,
             Routine::SizeDisplay => self.size_display(choice),
             Routine::Sound => self.setup_next_menu(MenuId::Sound),
             Routine::FinishReadThis => self.setup_next_menu(MenuId::Main),
