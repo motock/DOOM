@@ -53,7 +53,7 @@ struct Edge {
 }
 
 /// (A square root is the same on every computer, unlike `hypot`.)
-fn distance(a: Point, b: Point) -> i32 {
+pub(super) fn distance(a: Point, b: Point) -> i32 {
     let (dx, dy) = ((b.x - a.x) as i64, (b.y - a.y) as i64);
     ((dx * dx + dy * dy) as f64).sqrt().round() as i32
 }
