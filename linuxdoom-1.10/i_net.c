@@ -23,6 +23,7 @@
 static const char
 rcsid[] = "$Id: m_bbox.c,v 1.1 1997/02/03 22:45:10 b1 Exp $";
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -159,6 +160,14 @@ void PacketGet (void)
     {
 	if (errno != EWOULDBLOCK)
 	    I_Error ("GetPacket: %s",strerror(errno));
+	doomcom->remotenode = -1;		// no packet
+	return;
+    }
+
+    // Nothing of this game: too short for a header, or with more tics
+    //  than a packet has room for, which would be written past its end.
+    if (c < (int)offsetof(doomdata_t, cmds) || sw.numtics > BACKUPTICS)
+    {
 	doomcom->remotenode = -1;		// no packet
 	return;
     }

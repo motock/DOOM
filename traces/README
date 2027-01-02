@@ -88,6 +88,17 @@ FNV-1a hash of what it makes of each song of the WAD. It needs neither
 SDL2 nor SDL2_mixer.
 
 
+Packets of the network game
+
+  traces/packet.sh > rustdoom/tests/net/packets.txt
+
+compiles linuxdoom-1.10/i_net.c by itself, with its calls to the
+network replaced, and prints in hexadecimal what it sends for four
+packets, and what it makes of seven that come in: the two that fit, and
+five that are from a stranger, too short or too long, which are
+nothing. The Rust game has to send and take the same. It needs no SDL2.
+
+
 Scenarios
 
 The demos do not reach everything, so rustdoom/tests/scenario_*.rs make
