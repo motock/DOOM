@@ -267,16 +267,22 @@ fn quit_messages(strings: &[String], english: &[String]) -> String {
 }
 
 /// Tells the linker where SDL2 is, when the window is built: asks
-/// `sdl2-config`, then `pkg-config`, for the `-L` directories.
+/// `sdl2-config`, then `pkg-config`, for the `-L` directories. The same
+/// for SDL2_mixer, when that plays the music.
 fn find_sdl2() {
-    if env::var_os("CARGO_FEATURE_SDL2").is_none() {
-        return;
+    if env::var_os("CARGO_FEATURE_SDL2").is_some() {
+        find_library(&[
+            ("sdl2-config", &["--libs"]),
+            ("pkg-config", &["--libs", "sdl2"]),
+        ]);
     }
-    let tries: [(&str, &[&str]); 2] = [
-        ("sdl2-config", &["--libs"]),
-        ("pkg-config", &["--libs", "sdl2"]),
-    ];
-    for (program, args) in tries {
+    if env::var_os("CARGO_FEATURE_SDL2_MIXER").is_some() {
+        find_library(&[("pkg-config", &["--libs", "SDL2_mixer"])]);
+    }
+}
+
+fn find_library(tries: &[(&str, &[&str])]) {
+    for &(program, args) in tries {
         let Ok(output) = std::process::Command::new(program).args(args).output() else {
             continue;
         };

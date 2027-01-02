@@ -12,6 +12,8 @@ publish = false
 # The game in a window. Needs the SDL2 library (and sdl2-config, or
 # pkg-config, to find it).
 sdl2 = []
+# Music in that window, played by the SDL2_mixer library.
+sdl2-mixer = ["sdl2"]
 
 [[bin]]
 name = "rustdoom"
