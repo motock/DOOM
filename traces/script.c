@@ -14,6 +14,7 @@
 //   -script turn    turn the player of demo2 half round at its ninth tic
 //   -script duel    play a network game with keys, until the tic -tics says
 //   -script tally   leave the level of a network game at tic 100
+//   -script party   look at a game of several players, with what they say
 //   -script spawn   write a trace line for five maps as they are set up
 
 #include <stdlib.h>
@@ -260,6 +261,45 @@ static void Tally (void)
 	I_Error (gamestate == GS_INTERMISSION ? "tallied" : "no tally");
 }
 
+// The demo is of several players. The same keys and words are in
+// rustdoom/tests/party_screens.rs.
+static void Party (void)
+{
+    static const struct { int tic; int key; } keys[] =
+    {
+	// the map, the eyes of the others, and what this player says
+	{100, KEY_TAB}, {160, KEY_TAB},
+	{200, KEY_F12}, {300, KEY_F12}, {400, KEY_F12}, {500, KEY_F12},
+	{560, 't'}, {570, 'h'}, {580, 'o'}, {590, KEY_ENTER}
+    };
+    // First whom a word is for: 1 to 4, or 5 for all.
+    static const struct { int tic; int player; const char* said; } words[] =
+    {
+	{220, 1, "\005hello\r"}, {420, 2, "\001you\r"}, {520, 3, "\003not me\r"}
+    };
+    unsigned	i;
+    unsigned	at;
+    int		player;
+
+    singledemo = true;
+    for (i=0 ; i<sizeof(keys)/sizeof(keys[0]) ; i++)
+	if (keys[i].tic == gametic)
+	    Key (ev_keydown, keys[i].key);
+    for (player=1 ; player<MAXPLAYERS ; player++)
+	netcmds[player][gametic%BACKUPTICS].chatchar = 0;
+    for (i=0 ; i<sizeof(words)/sizeof(words[0]) ; i++)
+    {
+	at = gametic - words[i].tic;
+	if (gametic >= words[i].tic && at < strlen (words[i].said))
+	    netcmds[words[i].player][gametic%BACKUPTICS].chatchar
+		= words[i].said[at];
+    }
+    if (gametic == 700)
+	G_ExitLevel ();
+    if (gametic == 1400)
+	I_Error ("played");
+}
+
 static void Spawn (void)
 {
     static const int	maps[5][2] = {{2,5}, {2,3}, {2,7}, {4,8}, {0,1}};
@@ -298,6 +338,8 @@ void T_Ticker (void)
 	Duel ();
     else if (!strcmp (script, "tally"))
 	Tally ();
+    else if (!strcmp (script, "party"))
+	Party ();
     else if (!strcmp (script, "spawn"))
 	Spawn ();
     else if (!strcmp (script, "save") && gametic == 1000)

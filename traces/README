@@ -173,3 +173,9 @@ commands come from a few lines that make up numbers
 The last command compares every tic with the traces in /tmp/traces and
 prints their hashes, one up to every ten seconds and one of all, which go
 into the tests.
+
+party_screens.rs compares pictures in place of tics: the file "script"
+that it writes next to the demo makes record.sh draw every frame, with
+the keys and the words of -script party. A few frames have a pixel from
+memory the C game should not read, and are left out. Where that memory
+holds something else, others may have to be.

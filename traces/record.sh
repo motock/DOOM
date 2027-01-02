@@ -7,7 +7,8 @@
 # writes demo1.txt, demo2.txt, demo3.txt, flow.txt, save.txt,
 # cheats.txt, spawn.txt, mix*.txt, music.txt, default.cfg, some.cfg,
 # shot.pcx, detail.txt and turn.txt there, and for each demo and changed
-# WAD in <scenarios>/<name> a <name>.txt. See README.
+# WAD in <scenarios>/<name> a <name>.txt: its trace, or with a script
+# named in <scenarios>/<name>/script the frames. See README.
 set -eu
 
 [ $# -eq 1 ] || [ $# -eq 2 ] || { echo "usage: $0 <directory> [<scenarios>]" >&2; exit 2; }
@@ -102,6 +103,12 @@ if [ -n "$scenarios" ]; then
 		name=$(basename "$wads")
 		# The game looks for the demo in the current directory.
 		cp "$wads/$name.lmp" .
-		run "$name" "$name"
+		if [ -f "$wads/script" ]; then
+			play "$out/$name.txt" -nosound -timedemo "$name" \
+				-script "$(cat "$wads/script")" \
+				-frames "$out/$name.txt"
+		else
+			run "$name" "$name"
+		fi
 	done
 fi
