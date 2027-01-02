@@ -42,6 +42,21 @@ fn without_options_nothing_is_asked_for() {
     assert!(!options.nosound);
 }
 
+#[test]
+fn files_of_maps_are_taken_up_to_the_next_option() {
+    let options = parse("-file a.wad b.wad -warp 1 3 -file c.wad").unwrap();
+    let files = ["a.wad", "b.wad", "c.wad"].map(PathBuf::from);
+    assert_eq!(options.files, files);
+    assert_eq!(options.warp, Some((1, 3)));
+    assert!(parse("").unwrap().files.is_empty());
+}
+
+#[test]
+fn a_file_option_without_a_file_is_refused() {
+    assert_eq!(refusal("-file"), "-file needs a file");
+    assert_eq!(refusal("-file -nosound"), "-file needs a file");
+}
+
 /// An environment that has both the home of Unix and that of Windows.
 fn homes(name: &str) -> Option<OsString> {
     match name {
