@@ -39,6 +39,7 @@
 //! - [`video`] and [`wipe`]: drawing pictures and the melt between
 //!   screens (`v_video.c`, `f_wipe.c`)
 //! - [`doom`]: a tic and a frame of everything (`d_main.c`)
+//! - [`pace`]: when tics are run and frames are drawn
 //! - [`mapmaker`]: makes maps out of a text that describes them. The
 //!   game does not need it
 
@@ -59,6 +60,7 @@ pub mod menu;
 pub mod misc;
 pub mod music;
 pub mod net;
+pub mod pace;
 pub mod play;
 pub mod random;
 pub mod rdata;
