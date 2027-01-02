@@ -819,17 +819,21 @@ impl StatusBar {
     }
 
     /// Copies a piece of the bar's background onto the screen
-    /// (`V_CopyRect` from the bar's own screen).
-    fn restore(&self, screen: &mut [u8], x: i32, y: i32, w: i32, h: i32) {
-        assert!(
-            x >= 0 && x + w <= ST_WIDTH as i32 && y >= ST_Y && y + h <= SCREENHEIGHT as i32,
-            "Bad V_CopyRect"
-        );
+    /// (`V_CopyRect` from the bar's own screen). The piece is as big as
+    /// some picture of the WAD, and as the original this gives up when
+    /// it does not fit on the bar.
+    fn restore(&self, screen: &mut [u8], x: i32, y: i32, w: i32, h: i32) -> Result<(), WadError> {
+        let across = x >= 0 && w >= 0 && x + w <= ST_WIDTH as i32;
+        let down = y >= ST_Y && h >= 0 && y + h <= SCREENHEIGHT as i32;
+        if !across || !down {
+            return Err(WadError::BadLump("Bad V_CopyRect".to_string()));
+        }
         for row in 0..h as usize {
             let from = (y - ST_Y) as usize * ST_WIDTH + row * ST_WIDTH + x as usize;
             let to = (y as usize + row) * SCREENWIDTH + x as usize;
             screen[to..to + w as usize].copy_from_slice(&self.background[from..from + w as usize]);
         }
+        Ok(())
     }
 
     /// `STlib_drawNum`: a fairly efficient way to draw a number based
@@ -864,7 +868,7 @@ impl StatusBar {
         }
 
         // clear the area
-        self.restore(screen, x - numdigits * w, y, w * numdigits, h);
+        self.restore(screen, x - numdigits * w, y, w * numdigits, h)?;
 
         // if non-number, do not draw it
         if num == LARGEAMMO {
@@ -933,7 +937,7 @@ impl StatusBar {
                 let patch = named(wad, &names(*old))?;
                 let px = x - patch.leftoffset();
                 let py = y - patch.topoffset();
-                self.restore(screen, px, py, patch.width(), patch.height());
+                self.restore(screen, px, py, patch.width(), patch.height())?;
             }
             draw_patch(screen, x, y, named(wad, &names(inum))?);
             *old = inum;
@@ -999,7 +1003,7 @@ impl StatusBar {
             } else {
                 let x = ST_ARMSBGX - armsbg.leftoffset();
                 let y = ST_ARMSBGY - armsbg.topoffset();
-                self.restore(screen, x, y, armsbg.width(), armsbg.height());
+                self.restore(screen, x, y, armsbg.width(), armsbg.height())?;
             }
             self.armsbg_old = self.notdeathmatch;
         }
