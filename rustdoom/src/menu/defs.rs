@@ -32,6 +32,10 @@ pub(super) enum Routine {
     ChangeLine,
     EditPort,
     Host,
+    JoinMenu,
+    EditAddress,
+    Join,
+    Cancel,
 }
 
 /// `menuitem_t`
@@ -59,6 +63,12 @@ const fn item(status: i16, name: &'static str, routine: Routine, alpha_key: u8) 
 /// The way to the menus of `multiplayer`, which the main menu has only
 /// when it is asked for.
 pub(super) const MULTIPLAYER: MenuItem = item(1, "", Routine::Multiplayer, b'm');
+
+/// A line of the menu to join with, for a game that was found.
+pub(super) const LISTED: MenuItem = item(1, "", Routine::Join, 0);
+
+/// The lines for names while a game waits for its players.
+pub(super) const WAITINGLINES: usize = 4;
 
 const GAP: MenuItem = item(-1, "", Routine::None, 0);
 
@@ -93,7 +103,7 @@ pub(super) const MUSIC_VOL: i32 = 2;
 // load_e
 pub(super) const LOAD_END: usize = 6;
 
-pub(super) fn defs() -> [MenuDef; 11] {
+pub(super) fn defs() -> [MenuDef; 13] {
     use Routine as R;
     let load = |routine| {
         (b'1'..=b'6')
@@ -211,6 +221,7 @@ pub(super) fn defs() -> [MenuDef; 11] {
             items: vec![
                 item(1, "", R::EditName, b'n'),
                 item(1, "", R::HostMenu, b'h'),
+                item(1, "", R::JoinMenu, b'j'),
             ],
             x: 56,
             y: 64,
@@ -230,6 +241,22 @@ pub(super) fn defs() -> [MenuDef; 11] {
             x: 56,
             y: 64,
             last_on: 0,
+        },
+        // JOIN A GAME, with a line for each that is found
+        MenuDef {
+            prev: Some(MenuId::Multiplayer),
+            items: vec![item(1, "", R::EditAddress, b'a')],
+            x: 48,
+            y: 54,
+            last_on: 0,
+        },
+        // WAITING: the names, a note, and the way out
+        MenuDef {
+            prev: None,
+            items: vec![GAP, GAP, GAP, GAP, GAP, item(1, "", R::Cancel, b'c')],
+            x: 56,
+            y: 64,
+            last_on: WAITINGLINES + 1,
         },
     ]
 }
