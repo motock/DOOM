@@ -8,12 +8,18 @@ use crate::render::{SCREENHEIGHT, SCREENWIDTH};
 
 /// A picture as it lies in the WAD (`patch_t`): columns of posts, with
 /// holes between them.
+///
+/// It is read while it is drawn and not checked before. What is missing
+/// from a lump that is cut short, or that points outside of itself, is
+/// not drawn. The original goes on into whatever lies behind the lump.
 #[derive(Copy, Clone)]
 pub struct Patch<'a>(pub &'a [u8]);
 
 impl Patch<'_> {
+    /// A number of the header, or 0 if the lump ends before it.
     fn short(&self, at: usize) -> i32 {
-        i16::from_le_bytes([self.0[at], self.0[at + 1]]) as i32
+        let bytes = self.0.get(at..).and_then(|rest| rest.first_chunk());
+        bytes.map_or(0, |&bytes| i16::from_le_bytes(bytes) as i32)
     }
 
     pub fn width(&self) -> i32 {
@@ -37,31 +43,38 @@ impl Patch<'_> {
     /// Draws one column with its top at `desttop`. A post that would
     /// run off the screen is cut short.
     pub fn draw_column(&self, screen: &mut [u8], desttop: usize, col: usize) {
-        let at = 8 + 4 * col;
-        let mut column =
-            u32::from_le_bytes(self.0[at..at + 4].try_into().expect("four bytes")) as usize;
+        let offset = self
+            .0
+            .get(8 + 4 * col..)
+            .and_then(|rest| rest.first_chunk())
+            .map(|&bytes| u32::from_le_bytes(bytes) as usize);
+        let mut column = offset.and_then(|at| self.0.get(at..)).unwrap_or(&[]);
 
         // step through the posts in a column
-        while self.0[column] != 0xff {
-            let topdelta = self.0[column] as usize;
-            let length = self.0[column + 1] as usize;
-            let mut dest = desttop + topdelta * SCREENWIDTH;
-            for &pixel in &self.0[column + 3..column + 3 + length] {
+        while let [topdelta, length, _, pixels @ ..] = column {
+            if *topdelta == 0xff {
+                break;
+            }
+            let length = *length as usize;
+            let mut dest = desttop + *topdelta as usize * SCREENWIDTH;
+            for &pixel in &pixels[..length.min(pixels.len())] {
                 if let Some(to) = screen.get_mut(dest) {
                     *to = pixel;
                 }
                 dest += SCREENWIDTH;
             }
-            column += length + 4;
+            column = column.get(length + 4..).unwrap_or(&[]);
         }
     }
 
     /// Where the picture comes to lie, or `None` when part of it would
-    /// be off the screen.
+    /// be off the screen, or its size is negative.
     fn place(&self, x: i32, y: i32) -> Option<usize> {
         let y = y - self.topoffset();
         let x = x - self.leftoffset();
-        if x < 0
+        if self.width() < 0
+            || self.height() < 0
+            || x < 0
             || x + self.width() > SCREENWIDTH as i32
             || y < 0
             || y + self.height() > SCREENHEIGHT as i32
