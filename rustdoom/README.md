@@ -212,9 +212,9 @@ bytes). The repository has it in `../linuxdoom-1.10`. The tests look in
 the directory named by `DOOMWADDIR`, then here, one directory up and
 in `../linuxdoom-1.10`, and fail when it is in none of them.
 
-`tests/fuzz.rs` spoils maps, pictures, saved games and demos, a few of
-each every time. After a change to the code that reads them, let it try
-thousands, which takes minutes:
+`tests/fuzz.rs` spoils maps, files of maps, pictures, saved games and
+demos, a few of each every time. After a change to the code that reads
+them, let it try thousands, which takes minutes:
 
     cargo test --test fuzz -- --ignored
 
