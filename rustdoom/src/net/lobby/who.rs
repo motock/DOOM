@@ -1,5 +1,5 @@
 //! What players tell each other about themselves before a game: their
-//! names, and which WAD file they have.
+//! names, and which WAD files they have.
 
 use std::collections::hash_map::RandomState;
 use std::fmt;
@@ -58,22 +58,36 @@ impl fmt::Display for Name {
     }
 }
 
-/// Which WAD file is played: two games with different ones would not
+/// Which WAD files are played: two games with different ones would not
 /// stay the same.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct WadId {
-    /// The name of the file, to tell a player. It does not matter: the
-    /// same file may be called something else.
+    /// The name of the game's file and how many maps were added to it, to
+    /// tell a player. It does not matter: the same file may be called
+    /// something else.
     pub name: Name,
-    /// [`Wad::directory_sum`]
+    /// [`Wad::sum`]
     pub sum: u32,
 }
 
 impl WadId {
+    /// `file` is the name of the game's file.
     pub fn new(wad: &Wad, file: &str) -> WadId {
+        let name = match wad.added_maps() {
+            0 => Name::new(file),
+            count => {
+                // The number is what tells two players apart, so the name
+                // of the file is cut and not that.
+                let stem = file.split('.').next().unwrap_or_default();
+                let stem = Name::new(stem).to_string();
+                let maps = format!("+{count} MAP{}", if count == 1 { "" } else { "S" });
+                let room = NAMESIZE.saturating_sub(maps.len());
+                Name::new(&format!("{}{maps}", &stem[..stem.len().min(room)]))
+            }
+        };
         WadId {
-            name: Name::new(file),
-            sum: wad.directory_sum(),
+            name,
+            sum: wad.sum(),
         }
     }
 }

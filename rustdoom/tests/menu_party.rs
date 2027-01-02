@@ -9,6 +9,7 @@ use std::net::{Ipv4Addr, SocketAddrV4};
 
 use common::menus::{places, two, until, Player};
 use common::shareware_wad;
+use common::spoil::with_e1m1;
 use rustdoom::game::{Event, GameState, KEY_LEFTARROW, KEY_RCTRL, KEY_UPARROW};
 use rustdoom::menu::{MenuId, KEY_ENTER, KEY_ESCAPE, KEY_F1};
 use rustdoom::net::lobby::join::Joiner;
@@ -133,6 +134,26 @@ fn a_player_with_another_wad_is_told() {
     other.join(&format!("127.0.0.1;{port}"));
     until(&mut [&mut host, &mut other], "the message", |p| p[1].told());
     assert_eq!(host.menu(), MenuId::Waiting);
+}
+
+#[test]
+fn a_player_without_the_maps_of_the_host_is_told() {
+    let (wad, added) = (shareware_wad(), with_e1m1(|_| {}));
+    let mut host = Player::new(&added, places(None));
+    let port = host.host(2);
+    let mut other = Player::new(&wad, places(None));
+    other.join(&format!("127.0.0.1;{port}"));
+    until(&mut [&mut host, &mut other], "the message", |p| p[1].told());
+    assert_eq!(host.menu(), MenuId::Waiting);
+}
+
+#[test]
+fn two_with_the_same_maps_of_other_files_play_them() {
+    let wad = with_e1m1(|map| map.put("THINGS", 4, &[180]));
+    let [host, other] = two(&wad);
+    let map = |player: &Player| player.doom.game.world.as_ref().unwrap().level.clone();
+    assert_eq!(map(&host).things[0].angle, 180);
+    assert_eq!(map(&other).things[0].angle, 180);
 }
 
 #[test]
