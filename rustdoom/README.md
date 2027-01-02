@@ -186,8 +186,8 @@ computer, for half a minute. The C game is built for it first:
 ## Playing
 
 The game runs in a window through SDL2, which must be installed with
-its `sdl2-config` (on a Mac, `brew install sdl2`). The crate calls it
-directly and still needs no other crates:
+its `sdl2-config` (on a Mac, `brew install sdl2`; for Windows, see
+below). The crate calls it directly and still needs no other crates:
 
     cargo run --release --features sdl2 --bin rustdoom-sdl -- -iwad doom1.wad
 
@@ -264,6 +264,23 @@ or `libsdl2-mixer-dev` on Debian) and another feature:
 
 Without it the game has its sounds and no music. On Linux SDL2_mixer
 needs a soundfont; see `../linuxdoom-1.10/README.sdl`.
+
+### Building on Windows
+
+This needs Rust for `x86_64-pc-windows-msvc`, with the C++ build tools
+of Visual Studio, and Git for Windows. In its Git Bash, in `rustdoom/`:
+
+    release/sdl2-windows.sh target/sdl2
+    export SDL2_LIB_DIR=target/sdl2 SDL2_MIXER_LIB_DIR=target/sdl2
+    cargo build --release --features sdl2-mixer --bin rustdoom-sdl
+    cp target/sdl2/*.dll target/release/
+    target/release/rustdoom-sdl -iwad ../linuxdoom-1.10/doom1.wad
+
+The script gets SDL2 and SDL2_mixer from the releases of the SDL
+project. `SDL2_LIB_DIR` and `SDL2_MIXER_LIB_DIR` name the directories of
+the two libraries, and work on other systems too, where `sdl2-config`
+and `pkg-config` do not find them. The music needs no soundfont. The C
+game does not build on Windows.
 
 ## The tool
 

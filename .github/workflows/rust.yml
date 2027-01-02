@@ -41,3 +41,17 @@ jobs:
       # Installs what rust-toolchain.toml names.
       - run: rustup show active-toolchain || rustup toolchain install
       - run: cargo test --no-fail-fast
+      - run: release/sdl2-windows.sh target/sdl2
+      - run: cargo build --features sdl2-mixer --bin rustdoom-sdl
+        env:
+          SDL2_LIB_DIR: target/sdl2
+          SDL2_MIXER_LIB_DIR: target/sdl2
+      # Plays without a screen and a sound card, and keeps its settings.
+      - run: |
+          cp target/sdl2/*.dll target/debug/
+          target/debug/rustdoom-sdl -iwad ../linuxdoom-1.10/doom1.wad -playdemo DEMO1 -frames 100
+          test -s "$USERPROFILE/.doomrc"
+        timeout-minutes: 5
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
