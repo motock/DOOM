@@ -1,5 +1,6 @@
-//! Files that are not what they should be: lumps of a map, pictures,
-//! saved games and demos with bytes changed, cut short or left out.
+//! Files that are not what they should be: lumps of a map, files of maps,
+//! pictures, saved games and demos with bytes changed, cut short or left
+//! out.
 //!
 //! Whatever is in them, the game either refuses them with an error or
 //! plays on in some way. It does not panic, it does not hang, and it
@@ -25,13 +26,15 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::Duration;
 
-use common::spoil::with_e1m1;
+use common::spoil::{pwad, with_e1m1};
 use common::{shareware_path, shareware_wad};
+use rustdoom::addons::add_map_data;
 use rustdoom::automap::KEY_TAB;
 use rustdoom::doom::Doom;
 use rustdoom::game::{Event, KEY_RCTRL, KEY_UPARROW};
 use rustdoom::play::{GameMode, Skill};
-use rustdoom::wad::{Wad, WadError};
+use rustdoom::rdata::RenderData;
+use rustdoom::wad::{lump_name_str, Wad, WadError};
 
 /// No case takes a tenth of this, even in a debug build on a busy
 /// machine.
@@ -134,6 +137,38 @@ fn map_case(seed: u64) -> Result<(), WadError> {
     let mut doom = Doom::new(&wad, GameMode::Shareware)?;
     doom.start_game(Skill::Hard, 1, 1);
     play(&mut doom, 50)
+}
+
+/// A file of two maps, as `-file` takes it, with something in it spoiled:
+/// its head, its directory or what is in the maps.
+fn addon_case(seed: u64) -> Result<(), WadError> {
+    let mut wad = shareware_wad();
+    let mut numbers = Numbers::new(seed);
+    let first = wad.get_num_for_name("E1M1").unwrap();
+    let lumps: Vec<_> = (first..first + 22)
+        .map(|lump| (lump_name_str(wad.lump_name(lump)), wad.lump(lump).to_vec()))
+        .collect();
+    let mut file = pwad(&lumps);
+    let directory = file.len() - 16 * lumps.len();
+    match numbers.below(4) {
+        0 => {
+            let mut head = file[..12].to_vec();
+            spoil(&mut head, &mut numbers);
+            file.splice(..12, head);
+        }
+        1 | 2 => {
+            let mut entries = file.split_off(directory);
+            spoil(&mut entries, &mut numbers);
+            file.extend(entries);
+        }
+        _ => spoil(&mut file, &mut numbers),
+    }
+
+    let pictures = RenderData::new(&wad)?;
+    add_map_data(&mut wad, &pictures, GameMode::Shareware, file, "spoiled")?;
+    let mut doom = Doom::new(&wad, GameMode::Shareware)?;
+    doom.start_game(Skill::Hard, 1, 1 + numbers.below(2) as i32);
+    play(&mut doom, 30)
 }
 
 /// A spoiled picture, or a list or table that pictures need.
@@ -264,6 +299,11 @@ fn spoiled_maps_are_refused_or_played() {
 }
 
 #[test]
+fn spoiled_files_of_maps_are_refused_or_played() {
+    run(addon_case, SHORT);
+}
+
+#[test]
 fn spoiled_pictures_are_refused_or_drawn() {
     run(picture_case, SHORT);
 }
@@ -282,6 +322,12 @@ fn spoiled_demos_are_refused_or_played() {
 #[ignore = "takes minutes"]
 fn many_spoiled_maps() {
     run(map_case, LONG);
+}
+
+#[test]
+#[ignore = "takes minutes"]
+fn many_spoiled_files_of_maps() {
+    run(addon_case, LONG);
 }
 
 #[test]
