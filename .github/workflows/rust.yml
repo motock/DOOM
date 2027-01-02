@@ -27,6 +27,8 @@ jobs:
       - run: cargo build --features sdl2 --bin rustdoom-sdl
       # Checking does not link, so SDL2_mixer need not be there.
       - run: cargo check --features sdl2-mixer --bin rustdoom-sdl
+      # What goes into the zip files of a release.
+      - run: python3 -m unittest discover -s release
 
   # The game is for Windows too; the C game it is compared with is not.
   windows:
