@@ -164,13 +164,14 @@ pub struct Controls {
     pub key_use2: usize,
     /// Moving the mouse forward and back walks.
     pub mouse_move: bool,
-    pub mousebfire: usize,
-    pub mousebstrafe: usize,
-    pub mousebforward: usize,
-    pub joybfire: usize,
-    pub joybstrafe: usize,
-    pub joybuse: usize,
-    pub joybspeed: usize,
+    // Numbers of buttons, or -1 for none.
+    pub mousebfire: i32,
+    pub mousebstrafe: i32,
+    pub mousebforward: i32,
+    pub joybfire: i32,
+    pub joybstrafe: i32,
+    pub joybuse: i32,
+    pub joybspeed: i32,
     pub mouse_sensitivity: i32,
 }
 
@@ -264,6 +265,23 @@ impl Input {
         self.gamekeydown.get(key).copied().unwrap_or(false)
     }
 
+    /// Whether a button of the mouse is held. -1 is no button: the
+    /// original has a place for it in front of its list.
+    fn mousebutton(&self, button: i32) -> bool {
+        usize::try_from(button)
+            .ok()
+            .and_then(|button| self.mousebuttons.get(button))
+            .is_some_and(|&held| held)
+    }
+
+    /// The same for the joystick.
+    fn joybutton(&self, button: i32) -> bool {
+        usize::try_from(button)
+            .ok()
+            .and_then(|button| self.joybuttons.get(button))
+            .is_some_and(|&held| held)
+    }
+
     /// Forgets everything held, as at the start of a level.
     fn clear(&mut self) {
         self.gamekeydown = [false; NUMKEYS];
@@ -284,9 +302,9 @@ impl Input {
         let mut turn: i32 = 0;
 
         let strafe = self.key(c.key_strafe)
-            || self.mousebuttons[c.mousebstrafe]
-            || self.joybuttons[c.joybstrafe];
-        let speed = (self.key(c.key_speed) || self.joybuttons[c.joybspeed]) as usize;
+            || self.mousebutton(c.mousebstrafe)
+            || self.joybutton(c.joybstrafe);
+        let speed = (self.key(c.key_speed) || self.joybutton(c.joybspeed)) as usize;
 
         let mut forward = 0;
         let mut side = 0;
@@ -357,11 +375,11 @@ impl Input {
         // buttons
         // (The letter of a chat message would be taken here.)
 
-        if self.key(c.key_fire) || self.mousebuttons[c.mousebfire] || self.joybuttons[c.joybfire] {
+        if self.key(c.key_fire) || self.mousebutton(c.mousebfire) || self.joybutton(c.joybfire) {
             cmd.buttons |= BT_ATTACK;
         }
 
-        if self.key(c.key_use) || self.key(c.key_use2) || self.joybuttons[c.joybuse] {
+        if self.key(c.key_use) || self.key(c.key_use2) || self.joybutton(c.joybuse) {
             cmd.buttons |= BT_USE;
             // clear double clicks if hit use button
             self.dclicks = 0;
@@ -377,13 +395,13 @@ impl Input {
         }
 
         // mouse
-        if self.mousebuttons[c.mousebforward] {
+        if self.mousebutton(c.mousebforward) {
             forward += FORWARDMOVE[speed];
         }
 
         // forward double click
-        if self.mousebuttons[c.mousebforward] != self.dclickstate && self.dclicktime > 1 {
-            self.dclickstate = self.mousebuttons[c.mousebforward];
+        if self.mousebutton(c.mousebforward) != self.dclickstate && self.dclicktime > 1 {
+            self.dclickstate = self.mousebutton(c.mousebforward);
             if self.dclickstate {
                 self.dclicks += 1;
             }
@@ -402,7 +420,7 @@ impl Input {
         }
 
         // strafe double click
-        let bstrafe = self.mousebuttons[c.mousebstrafe] || self.joybuttons[c.joybstrafe];
+        let bstrafe = self.mousebutton(c.mousebstrafe) || self.joybutton(c.joybstrafe);
         if bstrafe != self.dclickstate2 && self.dclicktime2 > 1 {
             self.dclickstate2 = bstrafe;
             if self.dclickstate2 {

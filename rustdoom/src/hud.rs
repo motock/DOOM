@@ -369,6 +369,8 @@ pub struct Hud {
     shiftdown: bool,
     altdown: bool,
     num_nobrainers: i32,
+    /// What Alt and a digit say in a chat.
+    pub chat_macros: [&'static str; 10],
 
     /// Sounds that were to be started, oldest first.
     pub sounds: Vec<usize>,
@@ -404,6 +406,7 @@ impl Hud {
             shiftdown: false,
             altdown: false,
             num_nobrainers: 0,
+            chat_macros: CHAT_MACROS,
             sounds: Vec::new(),
         }
     }
@@ -674,7 +677,7 @@ impl Hud {
                 if c > 9 {
                     return false;
                 }
-                let macromessage = CHAT_MACROS[c as usize];
+                let macromessage = self.chat_macros[c as usize];
 
                 // kill last message with a '\n'
                 queue.push(KEY_ENTER as u8); // DEBUG!!!
