@@ -914,9 +914,6 @@ impl World {
                     };
                     let id = self.thinkers.add(Think::Plat(plat));
                     self.level.sectors[plat.sector].specialdata = Some(id);
-                    if self.activeplats.iter().all(|slot| slot.is_some()) {
-                        return Err("the saved game has too many lifts".to_string());
-                    }
                     self.add_active_plat(id);
                 }
                 TC_FLASH => {

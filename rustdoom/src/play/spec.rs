@@ -9,7 +9,7 @@ use super::lights::{FASTDARK, SLOWDARK};
 use super::plats::PlatKind;
 use super::player::{CF_GODMODE, PW_IRONFEET};
 use super::sound::Origin;
-use super::switch::{ButtonWhere, MAXBUTTONS};
+use super::switch::ButtonWhere;
 use super::thinker::ThinkerId;
 use super::World;
 use crate::fixed::{Fixed, FRACUNIT};
@@ -457,7 +457,7 @@ impl World {
         }
 
         //	DO BUTTONS
-        for i in 0..MAXBUTTONS {
+        for i in 0..self.buttonlist.len() {
             let button = &mut self.buttonlist[i];
             if button.btimer == 0 {
                 continue;

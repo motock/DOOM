@@ -14,6 +14,7 @@ use crate::rdata::PictureLookup;
 use crate::wad::{lump_name, WadError};
 
 /// 4 players, 4 buttons each at once, max.
+/// Where the original ends with an error. Here a level can have more.
 pub const MAXBUTTONS: usize = 16;
 
 /// 1 second, in ticks.
@@ -128,17 +129,16 @@ impl World {
         }
 
         let soundorg = self.level.lines[line].frontsector;
-        match self.buttonlist.iter_mut().find(|button| button.btimer == 0) {
-            Some(button) => {
-                *button = Button {
-                    line,
-                    place,
-                    btexture: texture,
-                    btimer: time,
-                    soundorg,
-                }
-            }
-            None => panic!("P_StartButton: no button slots left!"),
+        let button = Button {
+            line,
+            place,
+            btexture: texture,
+            btimer: time,
+            soundorg,
+        };
+        match self.buttonlist.iter_mut().find(|slot| slot.btimer == 0) {
+            Some(slot) => *slot = button,
+            None => self.buttonlist.push(button),
         }
     }
 

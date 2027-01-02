@@ -8,6 +8,7 @@ use crate::info::{SFX_PSTART, SFX_PSTOP, SFX_STNMOV};
 
 const PLATWAIT: i32 = 3;
 const PLATSPEED: Fixed = FRACUNIT;
+/// Where the original ends with an error. Here a level can have more.
 pub const MAXPLATS: usize = 30;
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -214,7 +215,7 @@ impl World {
 
     /// `P_ActivateInStasis`
     fn activate_in_stasis(&mut self, tag: i16) {
-        for i in 0..MAXPLATS {
+        for i in 0..self.activeplats.len() {
             if let Some(plat) = self.active_plat(i) {
                 if plat.tag == tag && plat.status == PlatStatus::InStasis {
                     plat.status = plat.oldstatus;
@@ -226,7 +227,7 @@ impl World {
     /// `EV_StopPlat`
     pub(super) fn ev_stop_plat(&mut self, line: usize) {
         let tag = self.level.lines[line].tag;
-        for j in 0..MAXPLATS {
+        for j in 0..self.activeplats.len() {
             if let Some(plat) = self.active_plat(j) {
                 if plat.status != PlatStatus::InStasis && plat.tag == tag {
                     plat.oldstatus = plat.status;
@@ -240,7 +241,7 @@ impl World {
     pub(super) fn add_active_plat(&mut self, plat: ThinkerId) {
         match self.activeplats.iter_mut().find(|slot| slot.is_none()) {
             Some(slot) => *slot = Some(plat),
-            None => panic!("P_AddActivePlat: no more plats!"),
+            None => self.activeplats.push(Some(plat)),
         }
     }
 
